@@ -110,7 +110,7 @@ module "traefik" {
 
   crowdsec_bouncer_key = var.crowdsec_bouncer_key
 
-  truenas_host      = "192.168.68.55"
+  truenas_host      = var.truenas_ip
   truenas_hostname  = "truenas.bramwesel.me"
   truenas_ca_bundle = var.truenas_ca_bundle
 
@@ -126,7 +126,7 @@ module "traefik" {
 module "truenas_csi" {
   source = "./storage/truenas-csi"
 
-  truenas_host           = "192.168.68.55"
+  truenas_host           = var.truenas_ip
   truenas_pool           = "Storage"
   truenas_api_key        = var.truenas_api_key
   insecure_skip_tls      = var.truenas_insecure_skip_tls
@@ -292,5 +292,66 @@ module "alloy" {
 
   depends_on = [
     module.loki
+  ]
+}
+
+module "navidrome" {
+  source = "./services/navidrome"
+
+  navidrome_data_path  = var.navidrome_data_path
+  navidrome_music_path = var.navidrome_music_path
+  hostname             = "navidrome.bramwesel.me"
+
+  storage_server_ip = var.truenas_ip
+
+  depends_on = [
+    module.traefik,
+    module.truenas_csi
+  ]
+}
+
+module "tailscale_operator" {
+  source = "./security/tailscale-operator"
+
+  oauth_client_id     = var.tailscale_oauth_client_id
+  oauth_client_secret = var.tailscale_oauth_client_secret
+
+  chart_version = "1.104.7"
+
+  depends_on = [
+    module.cilium
+  ]
+}
+
+module "infisical" {
+  source = "./services/infisical"
+
+  namespace = "infisical"
+
+  site_url = "https://infisical.tail1e7df1.ts.net"
+
+  tailscale_hostname = "infisical"
+
+  chart_version = "1.12.0"
+
+  storage_class_name = "truenas-nfs-postgres"
+
+  postgres_storage_size = "10Gi"
+  redis_storage_size    = "2Gi"
+
+  postgres_image = "postgres:16.16-bookworm"
+  redis_image    = "redis:7.4.12-bookworm"
+
+  infisical_image_tag = "v0.167.0"
+
+  encryption_key          = var.infisical_encryption_key
+  auth_secret             = var.infisical_auth_secret
+  postgres_admin_password = var.infisical_postgres_admin_password
+  postgres_password       = var.infisical_postgres_password
+  redis_password          = var.infisical_redis_password
+
+  depends_on = [
+    module.tailscale_operator,
+    module.truenas_csi
   ]
 }

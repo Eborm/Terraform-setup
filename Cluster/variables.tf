@@ -90,3 +90,63 @@ variable "ntfy_alertmanager_token" {
   type        = string
   sensitive   = true
 }
+
+variable "navidrome_data_path" {
+  description = "Path to the Navidrome data directory."
+  type        = string
+  default     = "/mnt/Media/navidrome"
+}
+
+variable "navidrome_music_path" {
+  description = "Path to the Navidrome music directory."
+  type        = string
+  default     = "/mnt/Media/music"
+}
+
+variable "truenas_ip" {
+  description = "IP address of the TrueNAS server."
+  type        = string
+  default     = "127.0.0.1"
+}
+
+variable "tailscale_oauth_client_id" {
+  description = "Tailscale Kubernetes Operator OAuth client ID."
+  type        = string
+  sensitive   = true
+}
+
+variable "tailscale_oauth_client_secret" {
+  description = "Tailscale Kubernetes Operator OAuth client secret."
+  type        = string
+  sensitive   = true
+}
+
+variable "infisical_encryption_key" {
+  description = "Infisical encryption key"
+  type        = string
+  sensitive   = true
+}
+
+variable "infisical_auth_secret" {
+  description = "Infisical authentication secret"
+  type        = string
+  sensitive   = true
+}
+
+variable "infisical_postgres_admin_password" {
+  description = "Infisical PostgreSQL administrator password"
+  type        = string
+  sensitive   = true
+}
+
+variable "infisical_postgres_password" {
+  description = "Infisical PostgreSQL application password"
+  type        = string
+  sensitive   = true
+}
+
+variable "infisical_redis_password" {
+  description = "Infisical Redis password"
+  type        = string
+  sensitive   = true
+}
