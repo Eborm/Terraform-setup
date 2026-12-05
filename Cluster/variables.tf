@@ -150,3 +150,15 @@ variable "infisical_redis_password" {
   type        = string
   sensitive   = true
 }
+
+variable "downtify_music_path" {
+  description = "Path to the Downtify music directory."
+  type        = string
+  default     = "/mnt/Storage/music"
+}
+
+variable "downtify_data_path" {
+  description = "Path to the Downtify data directory."
+  type        = string
+  default     = "/mnt/Storage/navidrome-data/dowtify"
+}

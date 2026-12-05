@@ -355,3 +355,17 @@ module "infisical" {
     module.truenas_csi
   ]
 }
+
+module "downtify" {
+  source = "./services/downtify"
+
+  storage_server_ip = var.truenas_ip
+  music_path        = var.downtify_music_path
+  data_path         = var.downtify_data_path
+  hostname          = "downtify.bramwesel.me"
+
+  depends_on = [
+    module.traefik,
+    module.truenas_csi
+  ]
+}
