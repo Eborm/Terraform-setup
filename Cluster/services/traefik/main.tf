@@ -395,6 +395,13 @@ resource "helm_release" "traefik" {
                   "SecRule REQUEST_METHOD \"@streq DELETE\" \"t:none,chain\"",
                   "SecRule REQUEST_FILENAME \"@streq /api/missing\" \"t:none,ctl:ruleRemoveById=911100\"",
                   
+                  # Allow Downtify's PUT/PATCH/DELETE API calls (password, username,
+                  # preferences, playlists, deleting songs). CRS rule 911100 only
+                  # allows GET, HEAD, POST and OPTIONS.
+                  "SecRule REQUEST_HEADERS:Host \"@streq downtify.bramwesel.me\" \"id:1001003,phase:1,pass,nolog,chain\"",
+                  "SecRule REQUEST_METHOD \"@rx ^(?:PUT|PATCH|DELETE)$\" \"t:none,chain\"",
+                  "SecRule REQUEST_FILENAME \"@beginsWith /api/\" \"t:none,ctl:ruleRemoveById=911100\"",
+
                   "Include @owasp_crs/**.conf"
                 ]
               }
