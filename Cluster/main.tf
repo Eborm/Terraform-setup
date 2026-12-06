@@ -125,10 +125,6 @@ module "traefik" {
 
   crowdsec_bouncer_key = var.crowdsec_bouncer_key
 
-  truenas_host      = var.truenas_ip
-  truenas_hostname  = "truenas.bramwesel.me"
-  truenas_ca_bundle = var.truenas_ca_bundle
-
   coraza_engine_mode = "On"
 
   depends_on = [
