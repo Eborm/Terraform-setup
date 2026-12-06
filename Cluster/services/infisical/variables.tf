@@ -96,3 +96,17 @@ variable "redis_password" {
   type        = string
   sensitive   = true
 }
+
+variable "smtp_username" {
+  description = "SMTP username. Also used as the sender address."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "smtp_password" {
+  description = "SMTP password."
+  type        = string
+  sensitive   = true
+  default     = ""
+}

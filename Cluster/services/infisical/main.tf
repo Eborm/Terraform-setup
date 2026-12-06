@@ -70,6 +70,14 @@ resource "kubernetes_secret_v1" "infisical_secrets" {
     ENCRYPTION_KEY = var.encryption_key
     AUTH_SECRET    = var.auth_secret
     SITE_URL       = var.site_url
+
+    # Outgoing email (password resets, invitations) through Gmail.
+    SMTP_HOST         = "smtp.gmail.com"
+    SMTP_PORT         = "587"
+    SMTP_USERNAME     = var.smtp_username
+    SMTP_PASSWORD     = var.smtp_password
+    SMTP_FROM_ADDRESS = var.smtp_username
+    SMTP_FROM_NAME    = "Infisical"
   }
 
   data_wo_revision = parseint(
@@ -77,7 +85,9 @@ resource "kubernetes_secret_v1" "infisical_secrets" {
       sha256(join(":", [
         var.encryption_key,
         var.auth_secret,
-        var.site_url
+        var.site_url,
+        var.smtp_username,
+        var.smtp_password
       ])),
       0,
       8
@@ -85,7 +95,6 @@ resource "kubernetes_secret_v1" "infisical_secrets" {
     16
   )
 }
-
 resource "kubernetes_secret_v1" "postgres_connection" {
   metadata {
     name      = "infisical-postgres-connection"

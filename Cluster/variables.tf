@@ -191,3 +191,17 @@ variable "enable_test_app" {
   type        = bool
   default     = false
 }
+
+variable "infisical_smtp_username" {
+  description = "SMTP username (Gmail address) Infisical uses to send email, such as password resets."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "infisical_smtp_password" {
+  description = "SMTP password (Gmail app password) for Infisical."
+  type        = string
+  sensitive   = true
+  default     = ""
+}

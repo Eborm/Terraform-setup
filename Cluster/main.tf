@@ -362,6 +362,8 @@ module "infisical" {
   postgres_admin_password = var.infisical_postgres_admin_password
   postgres_password       = var.infisical_postgres_password
   redis_password          = var.infisical_redis_password
+  smtp_username           = var.infisical_smtp_username
+  smtp_password           = var.infisical_smtp_password
 
   depends_on = [
     module.tailscale_operator,
