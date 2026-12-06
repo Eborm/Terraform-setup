@@ -1,0 +1,357 @@
+# Cluster-wide network policies.
+#
+# Strategy:
+#
+#   Application namespaces
+#     Default deny via the app-network-policy module, then only the flows each
+#     app needs. Immich keeps its policies in services/immich/network-policies.tf
+#     because they belong to that module.
+#
+#   Shared platform namespaces (monitoring, crowdsec)
+#     Targeted ingress policies that protect the data stores and APIs.
+#     Egress stays open: these components talk to the Kubernetes API, to each
+#     other and to the internet in ways that change between chart versions.
+#
+#   Not covered on purpose
+#     kube-system, traefik, cert-manager, metallb-system, truenas-csi,
+#     tailscale, node-exporter, kube-state-metrics. These are system
+#     components with host networking, API webhooks or cluster-wide scraping.
+#     A wrong policy there can take the whole cluster or all ingress down.
+#
+# Ports below are container ports (what the pod listens on), not Service ports.
+
+# ---------------------------------------------------------------------------
+# Application namespaces
+# ---------------------------------------------------------------------------
+
+module "netpol_navidrome" {
+  source    = "./security/app-network-policy"
+  namespace = "navidrome"
+
+  ingress = [
+    {
+      name       = "navidrome-from-traefik"
+      port       = 4533
+      pod_labels = { "app.kubernetes.io/name" = "navidrome" }
+    },
+  ]
+
+  # Artist images and metadata (Last.fm, Spotify, Deezer) over HTTPS.
+  internet_egress = [
+    {
+      name       = "navidrome"
+      pod_labels = { "app.kubernetes.io/name" = "navidrome" }
+    },
+  ]
+
+  allow_same_namespace_egress = false
+
+  depends_on = [module.navidrome]
+}
+
+module "netpol_downtify" {
+  source    = "./security/app-network-policy"
+  namespace = "downtify"
+
+  ingress = [
+    {
+      name       = "downtify-from-traefik"
+      port       = 8000
+      pod_labels = { app = "downtify" }
+    },
+  ]
+
+  # Spotify metadata and audio downloads need the public internet.
+  internet_egress = [
+    {
+      name       = "downtify"
+      pod_labels = { app = "downtify" }
+      ports      = [80, 443]
+    },
+  ]
+
+  allow_same_namespace_egress = false
+
+  depends_on = [module.downtify]
+}
+
+module "netpol_ntfy" {
+  source    = "./security/app-network-policy"
+  namespace = "ntfy"
+
+  # Alertmanager publishes to https://ntfy.bramwesel.me, so its requests
+  # arrive through Cloudflare and Traefik like any other client.
+  ingress = [
+    {
+      name       = "ntfy-from-traefik"
+      port       = 8080
+      pod_labels = { "app.kubernetes.io/name" = "ntfy" }
+    },
+  ]
+
+  # No internet egress: no upstream server, SMTP or web push is configured.
+
+  allow_same_namespace_egress = false
+
+  depends_on = [module.ntfy]
+}
+
+module "netpol_infisical" {
+  source    = "./security/app-network-policy"
+  namespace = "infisical"
+
+  ingress = [
+    {
+      # The Tailscale operator's proxy pods (in the tailscale namespace)
+      # forward tailnet traffic to the Infisical Service. Only the Infisical
+      # pods listen on 8080, so no pod selector is needed.
+      name           = "infisical-from-tailscale"
+      port           = 8080
+      from_namespace = "tailscale"
+    },
+  ]
+
+  # Infisical -> PostgreSQL and Redis stays inside the namespace. Those two
+  # already have ingress policies in services/infisical/main.tf.
+  allow_same_namespace_egress = true
+
+  # 443: outbound HTTPS. 587: SMTP to smtp.gmail.com for password-reset emails.
+  internet_egress = [
+    {
+      name  = "infisical"
+      ports = [443, 587]
+    },
+  ]
+
+  depends_on = [module.infisical]
+}
+
+# ---------------------------------------------------------------------------
+# crowdsec: only the Traefik bouncer and CrowdSec itself may connect
+# ---------------------------------------------------------------------------
+
+resource "kubernetes_network_policy_v1" "crowdsec_ingress" {
+  metadata {
+    name      = "crowdsec-ingress"
+    namespace = "crowdsec"
+  }
+
+  spec {
+    pod_selector {}
+    policy_types = ["Ingress"]
+
+    # Traefik bouncer -> LAPI
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "traefik"
+          }
+        }
+      }
+
+      ports {
+        port     = "8080"
+        protocol = "TCP"
+      }
+    }
+
+    # Agents -> LAPI, and any other traffic between CrowdSec pods.
+    ingress {
+      from {
+        pod_selector {}
+      }
+    }
+  }
+
+  depends_on = [module.crowdsec]
+}
+
+# ---------------------------------------------------------------------------
+# monitoring: protect the data stores and the UI
+# ---------------------------------------------------------------------------
+
+locals {
+  monitoring_namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+
+  # Verify with: kubectl get pods -n monitoring --show-labels
+  monitoring_pods = {
+    grafana      = { "app.kubernetes.io/name" = "grafana" }
+    alloy        = { "app.kubernetes.io/name" = "alloy" }
+    prometheus   = { prometheus = "prometheus" }
+    alertmanager = { alertmanager = "main" }
+    loki = {
+      "app.kubernetes.io/name"      = "loki"
+      "app.kubernetes.io/component" = "single-binary"
+    }
+  }
+}
+
+resource "kubernetes_network_policy_v1" "monitoring_grafana" {
+  metadata {
+    name      = "grafana-ingress"
+    namespace = local.monitoring_namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = local.monitoring_pods.grafana
+    }
+
+    policy_types = ["Ingress"]
+
+    # Users reach Grafana through Traefik; Prometheus may scrape it.
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "traefik"
+          }
+        }
+      }
+
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.prometheus
+        }
+      }
+
+      ports {
+        port     = "3000"
+        protocol = "TCP"
+      }
+    }
+  }
+
+  depends_on = [module.grafana]
+}
+
+resource "kubernetes_network_policy_v1" "monitoring_loki" {
+  metadata {
+    name      = "loki-ingress"
+    namespace = local.monitoring_namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = local.monitoring_pods.loki
+    }
+
+    policy_types = ["Ingress"]
+
+    # Loki runs with auth_enabled = false, so anything that can reach it can
+    # read and write every log. Only these clients may connect.
+    ingress {
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.grafana
+        }
+      }
+
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.alloy
+        }
+      }
+
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.prometheus
+        }
+      }
+
+      ports {
+        port     = "3100"
+        protocol = "TCP"
+      }
+    }
+
+    # Loki's own components (HTTP, gRPC, memberlist) may reach each other.
+    ingress {
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.loki
+        }
+      }
+    }
+  }
+
+  depends_on = [module.loki]
+}
+
+resource "kubernetes_network_policy_v1" "monitoring_prometheus" {
+  metadata {
+    name      = "prometheus-ingress"
+    namespace = local.monitoring_namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = local.monitoring_pods.prometheus
+    }
+
+    policy_types = ["Ingress"]
+
+    # Grafana queries Prometheus; Prometheus may scrape itself.
+    ingress {
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.grafana
+        }
+      }
+
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.prometheus
+        }
+      }
+
+      ports {
+        port     = "9090"
+        protocol = "TCP"
+      }
+    }
+  }
+
+  depends_on = [module.prometheus]
+}
+
+resource "kubernetes_network_policy_v1" "monitoring_alertmanager" {
+  metadata {
+    name      = "alertmanager-ingress"
+    namespace = local.monitoring_namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = local.monitoring_pods.alertmanager
+    }
+
+    policy_types = ["Ingress"]
+
+    # Prometheus sends alerts to and scrapes Alertmanager.
+    ingress {
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.prometheus
+        }
+      }
+
+      ports {
+        port     = "9093"
+        protocol = "TCP"
+      }
+    }
+
+    # Alertmanager cluster gossip, in case replicas are raised above 1.
+    ingress {
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.alertmanager
+        }
+      }
+    }
+  }
+
+  depends_on = [module.alertmanager]
+}
