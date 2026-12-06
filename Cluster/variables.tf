@@ -162,3 +162,26 @@ variable "downtify_data_path" {
   type        = string
   default     = "/mnt/Storage/navidrome-data/dowtify"
 }
+
+variable "immich_media_path" {
+  description = "Existing TrueNAS dataset for Immich media."
+  type        = string
+  default     = "/mnt/Storage/Immich"
+}
+
+variable "immich_postgres_path" {
+  description = "Existing TrueNAS dataset for Immich PostgreSQL."
+  type        = string
+  default     = "/mnt/Storage/immich-postgres"
+}
+
+variable "immich_db_password" {
+  description = "Immich PostgreSQL password."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9]{32,}$", var.immich_db_password))
+    error_message = "The Immich database password must contain at least 32 alphanumeric characters."
+  }
+}

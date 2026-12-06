@@ -369,3 +369,24 @@ module "downtify" {
     module.truenas_csi
   ]
 }
+
+module "immich" {
+  source = "./services/immich"
+
+  storage_server_ip = var.truenas_ip
+
+  immich_media_path    = var.immich_media_path
+  immich_postgres_path = var.immich_postgres_path
+
+  db_password = var.immich_db_password
+
+  hostname = "immich.bramwesel.me"
+
+  uid = 3000
+  gid = 3000
+
+  depends_on = [
+    module.traefik,
+    module.truenas_csi
+  ]
+}
