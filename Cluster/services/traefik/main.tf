@@ -26,9 +26,6 @@ locals {
     "2405:8100::/32",
     "2a06:98c0::/29",
     "2c0f:f248::/32",
-
-    #Home IP,
-    "31.201.180.202"
   ]
 }
 
@@ -311,64 +308,6 @@ resource "helm_release" "traefik" {
 
         {
           apiVersion = "traefik.io/v1alpha1"
-          kind       = "ServersTransport"
-
-          metadata = {
-            name      = "truenas"
-            namespace = "{{ .Release.Namespace }}"
-          }
-
-          spec = {
-            serverName = var.truenas_hostname
-
-            # Use the current rootCAs syntax instead of deprecated
-            # rootCAsSecrets.
-            rootCAs = var.truenas_ca_bundle != "" ? [
-              {
-                secret = kubernetes_secret_v1.truenas_ca[0].metadata[0].name
-              }
-            ] : []
-
-            insecureSkipVerify = var.truenas_ca_bundle == ""
-          }
-        },
-
-        {
-          apiVersion = "traefik.io/v1alpha1"
-          kind       = "IngressRoute"
-
-          metadata = {
-            name      = "truenas"
-            namespace = "{{ .Release.Namespace }}"
-          }
-
-          spec = {
-            entryPoints = [
-              "websecure"
-            ]
-
-            routes = [
-              {
-                match = "Host(`${var.truenas_hostname}`)"
-                kind  = "Rule"
-
-                services = [
-                  {
-                    name             = kubernetes_service_v1.truenas.metadata[0].name
-                    port             = 443
-                    scheme           = "https"
-                    serversTransport = "truenas"
-                  }
-                ]
-              }
-            ]
-
-            tls = {}
-          }
-        },
-
-        {
-          apiVersion = "traefik.io/v1alpha1"
           kind       = "Middleware"
 
           metadata = {
@@ -414,62 +353,9 @@ resource "helm_release" "traefik" {
 
   depends_on = [
     helm_release.traefik_certificate,
-    kubernetes_secret_v1.truenas_ca,
-    kubernetes_service_v1.truenas,
-    kubernetes_endpoints_v1.truenas,
     kubernetes_secret_v1.crowdsec_bouncer_key,
     kubernetes_namespace_v1.traefik
   ]
-}
-
-resource "kubernetes_secret_v1" "truenas_ca" {
-  count = 1
-
-  metadata {
-    name      = "truenas-ca"
-    namespace = kubernetes_namespace_v1.traefik.metadata[0].name
-  }
-
-  type = "Opaque"
-
-  data = {
-    "ca.crt" = var.truenas_ca_bundle
-  }
-}
-
-resource "kubernetes_service_v1" "truenas" {
-  metadata {
-    name      = "truenas"
-    namespace = kubernetes_namespace_v1.traefik.metadata[0].name
-  }
-
-  spec {
-    port {
-      name        = "https"
-      port        = 443
-      target_port = 443
-      protocol    = "TCP"
-    }
-  }
-}
-
-resource "kubernetes_endpoints_v1" "truenas" {
-  metadata {
-    name      = kubernetes_service_v1.truenas.metadata[0].name
-    namespace = kubernetes_namespace_v1.traefik.metadata[0].name
-  }
-
-  subset {
-    address {
-      ip = var.truenas_host
-    }
-
-    port {
-      name     = "https"
-      port     = 443
-      protocol = "TCP"
-    }
-  }
 }
 
 resource "kubernetes_secret_v1" "crowdsec_bouncer_key" {
