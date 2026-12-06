@@ -25,7 +25,10 @@ locals {
     "2405:b500::/32",
     "2405:8100::/32",
     "2a06:98c0::/29",
-    "2c0f:f248::/32"
+    "2c0f:f248::/32",
+
+    #Home IP,
+    "31.201.180.202"
   ]
 }
 
@@ -381,6 +384,17 @@ resource "helm_release" "traefik" {
                   "SecDebugLog /dev/stdout",
                   "SecDebugLogLevel 3",
                   "Include @crs-setup.conf.example",
+
+                  # Allow Immich's required DELETE API endpoints.
+                  "SecRule REQUEST_HEADERS:Host \"@streq immich.bramwesel.me\" \"id:1001001,phase:1,pass,nolog,chain\"",
+                  "SecRule REQUEST_METHOD \"@streq DELETE\" \"t:none,chain\"",
+                  "SecRule REQUEST_FILENAME \"@rx ^/api/(sessions|sync/ack)$\" \"t:none,ctl:ruleRemoveById=911100\"",
+
+                  # Allow Navidrome to delete missing library entries.
+                  "SecRule REQUEST_HEADERS:Host \"@streq navidrome.bramwesel.me\" \"id:1001002,phase:1,pass,nolog,chain\"",
+                  "SecRule REQUEST_METHOD \"@streq DELETE\" \"t:none,chain\"",
+                  "SecRule REQUEST_FILENAME \"@streq /api/missing\" \"t:none,ctl:ruleRemoveById=911100\"",
+                  
                   "Include @owasp_crs/**.conf"
                 ]
               }
