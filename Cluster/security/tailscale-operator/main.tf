@@ -2,6 +2,13 @@
 resource "kubernetes_namespace_v1" "tailscale" {
   metadata {
     name = "tailscale"
+
+    # Tailscale proxy pods need NET_ADMIN, so this namespace is privileged.
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "privileged"
+      "pod-security.kubernetes.io/audit"   = "privileged"
+      "pod-security.kubernetes.io/warn"    = "privileged"
+    }
   }
 }
 

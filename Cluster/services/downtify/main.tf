@@ -131,15 +131,15 @@ resource "kubernetes_deployment" "downtify" {
         automount_service_account_token = false
 
         security_context {
-        run_as_non_root    = true
-        run_as_user        = 3004
-        run_as_group       = 3004
-        fs_group           = 3004
-        supplemental_groups = [3003]
+          run_as_non_root     = true
+          run_as_user         = 3004
+          run_as_group        = 3004
+          fs_group            = 3004
+          supplemental_groups = [3003]
 
-        seccomp_profile {
+          seccomp_profile {
             type = "RuntimeDefault"
-        }
+          }
         }
 
         container {

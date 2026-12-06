@@ -26,6 +26,12 @@ locals {
 resource "kubernetes_namespace_v1" "monitoring" {
   metadata {
     name = "monitoring"
+
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "baseline"
+      "pod-security.kubernetes.io/audit"   = "restricted"
+      "pod-security.kubernetes.io/warn"    = "restricted"
+    }
   }
 }
 
@@ -33,8 +39,11 @@ resource "kubernetes_namespace_v1" "node_exporter" {
   metadata {
     name = "node-exporter"
 
+    # node-exporter reads host /proc and /sys and uses the host network.
     labels = {
       "pod-security.kubernetes.io/enforce" = "privileged"
+      "pod-security.kubernetes.io/audit"   = "privileged"
+      "pod-security.kubernetes.io/warn"    = "privileged"
     }
   }
 }
@@ -42,6 +51,12 @@ resource "kubernetes_namespace_v1" "node_exporter" {
 resource "kubernetes_namespace_v1" "kube_state_metrics" {
   metadata {
     name = "kube-state-metrics"
+
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "baseline"
+      "pod-security.kubernetes.io/audit"   = "restricted"
+      "pod-security.kubernetes.io/warn"    = "restricted"
+    }
   }
 }
 

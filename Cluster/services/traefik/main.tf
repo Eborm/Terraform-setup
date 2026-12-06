@@ -394,7 +394,7 @@ resource "helm_release" "traefik" {
                   "SecRule REQUEST_HEADERS:Host \"@streq navidrome.bramwesel.me\" \"id:1001002,phase:1,pass,nolog,chain\"",
                   "SecRule REQUEST_METHOD \"@streq DELETE\" \"t:none,chain\"",
                   "SecRule REQUEST_FILENAME \"@streq /api/missing\" \"t:none,ctl:ruleRemoveById=911100\"",
-                  
+
                   # Allow Downtify's PUT/PATCH/DELETE API calls (password, username,
                   # preferences, playlists, deleting songs). CRS rule 911100 only
                   # allows GET, HEAD, POST and OPTIONS.
