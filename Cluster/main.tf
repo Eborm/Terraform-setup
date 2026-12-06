@@ -162,6 +162,8 @@ module "crowdsec" {
 module "test_app" {
   source = "./services/test-app"
 
+  count = var.enable_test_app ? 1 : 0
+
   hostname = "whoami.bramwesel.me"
 
   depends_on = [

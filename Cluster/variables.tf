@@ -185,3 +185,9 @@ variable "immich_db_password" {
     error_message = "The Immich database password must contain at least 32 alphanumeric characters."
   }
 }
+
+variable "enable_test_app" {
+  description = "Deploy the whoami test app (whoami.bramwesel.me). Only for demos and debugging Traefik; keep false otherwise."
+  type        = bool
+  default     = false
+}
