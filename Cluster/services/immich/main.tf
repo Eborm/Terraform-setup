@@ -349,7 +349,7 @@ resource "kubernetes_deployment_v1" "immich_valkey" {
           name  = "valkey"
           image = "docker.io/valkey/valkey:9@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7"
 
-          args = ["--save", "''", "--appendonly", "no"]
+          args = ["--save", "", "--appendonly", "no"]
 
           port {
             name           = "redis"
@@ -394,6 +394,19 @@ resource "kubernetes_deployment_v1" "immich_valkey" {
             }
 
             period_seconds = 20
+          }
+
+          volume_mount {
+            name       = "data"
+            mount_path = "/data"
+          }
+        }
+
+        volume {
+          name = "data"
+
+          empty_dir {
+            size_limit = "256Mi"
           }
         }
       }
@@ -685,7 +698,9 @@ resource "kubernetes_deployment_v1" "immich_machine_learning" {
         volume {
           name = "model-cache"
 
-          empty_dir {}
+          empty_dir {
+            size_limit = "10Gi"
+          }
         }
       }
     }
