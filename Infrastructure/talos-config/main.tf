@@ -148,3 +148,17 @@ output "kubeconfig" {
   value     = talos_cluster_kubeconfig.this.kubeconfig_raw
   sensitive = true
 }
+
+//Client configuration for talosctl (talosconfig).
+data "talos_client_configuration" "this" {
+  cluster_name         = local.cluster_name
+  client_configuration = talos_machine_secrets.this.client_configuration
+
+  endpoints = [for node in var.control_nodes : node.ip_address]
+  nodes     = concat([for node in var.control_nodes : node.ip_address], values(local.worker_ips))
+}
+
+output "talosconfig" {
+  value     = data.talos_client_configuration.this.talos_config
+  sensitive = true
+}

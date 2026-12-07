@@ -56,3 +56,9 @@ resource "local_sensitive_file" "kubeconfig" {
   filename        = "${path.module}/kubeconfig"
   file_permission = "0600"
 }
+
+resource "local_sensitive_file" "talosconfig" {
+  content         = module.talos-config.talosconfig
+  filename        = "${path.module}/talosconfig"
+  file_permission = "0600"
+}
