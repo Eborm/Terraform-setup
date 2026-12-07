@@ -79,13 +79,19 @@ module "netpol_ntfy" {
   source    = "./security/app-network-policy"
   namespace = "ntfy"
 
-  # Alertmanager publishes to https://ntfy.bramwesel.me, so its requests
-  # arrive through Cloudflare and Traefik like any other client.
   ingress = [
     {
       name       = "ntfy-from-traefik"
       port       = 8080
       pod_labels = { "app.kubernetes.io/name" = "ntfy" }
+    },
+    {
+      # Alertmanager posts to the in-cluster Service so alerts arrive when Traefik, Cloudflare or DNS are down.
+      name            = "ntfy-from-alertmanager"
+      port            = 8080
+      pod_labels      = { "app.kubernetes.io/name" = "ntfy" }
+      from_namespace  = "monitoring"
+      from_pod_labels = { "alertmanager" = "main" }
     },
   ]
 

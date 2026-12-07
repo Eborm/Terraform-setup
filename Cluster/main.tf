@@ -227,7 +227,7 @@ module "alertmanager" {
   replicas  = 1
   retention = "120h"
 
-  ntfy_url = "https://ntfy.bramwesel.me/alerts?template=alertmanager"
+  ntfy_url = "http://ntfy.ntfy.svc.cluster.local/alerts?template=alertmanager"
 
   ntfy_alertmanager_token = var.ntfy_alertmanager_token
 
