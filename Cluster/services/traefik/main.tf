@@ -89,6 +89,28 @@ resource "helm_release" "traefik" {
         isDefaultClass = true
       }
 
+      # Reserve CPU and memory so Traefik keeps getting CPU time on a busy node.
+      # No memory limit: with the Coraza WAF (OWASP CRS) loaded Traefik needs
+      # more than 512Mi and was OOMKilled at that limit.
+      resources = {
+        requests = {
+          cpu    = "100m"
+          memory = "128Mi"
+        }
+      }
+
+      # The defaults (2 s timeout, 3 failures) restart Traefik after a few
+      # seconds of CPU starvation. Allow 5 s per check and 5 failures.
+      livenessProbe = {
+        timeoutSeconds   = 5
+        failureThreshold = 5
+      }
+
+      readinessProbe = {
+        timeoutSeconds   = 5
+        failureThreshold = 3
+      }
+
       # Traefik's access logs are consumed by the CrowdSec agents.
       accessLog = {
         enabled = true

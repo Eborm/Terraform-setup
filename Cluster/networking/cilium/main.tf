@@ -19,6 +19,16 @@ resource "helm_release" "cilium" {
       # Cilium replaces kube-proxy.
       kubeProxyReplacement = true
 
+      # Reserve CPU and memory for the agent. Without requests it gets almost
+      # no CPU time when a node is busy, stops answering its health checks and
+      # takes pod networking on that node down with it.
+      resources = {
+        requests = {
+          cpu    = "100m"
+          memory = "512Mi"
+        }
+      }
+
       # Talos KubePrism.
       k8sServiceHost = "localhost"
       k8sServicePort = 7445
