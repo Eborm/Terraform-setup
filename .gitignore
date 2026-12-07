@@ -193,3 +193,11 @@ override.tf.json
 # ============================================================
 
 .terraform-test/
+# ============================================================
+# Database dumps
+# ============================================================
+
+# Backups and migration dumps can contain personal data.
+*.sql
+*.sql.gz
+*.dump

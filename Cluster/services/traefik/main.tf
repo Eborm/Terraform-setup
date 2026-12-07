@@ -321,6 +321,13 @@ resource "helm_release" "traefik" {
                 crowdsecLapiPath    = "/"
                 crowdsecLapiKeyFile = "/etc/traefik/crowdsec/BOUNCER_KEY_traefik"
 
+                # Stream mode fetches the decision list every 60 s. Allow 5
+                # failed fetches (about 5 minutes) before blocking all traffic,
+                # so a LAPI restart doesn't return 403 to everyone. During that
+                # time the last fetched blocklist stays in force.
+                updateIntervalSeconds = 60
+                updateMaxFailure      = 5
+
                 # Trust X-Forwarded-For only when the proxy is Cloudflare.
                 forwardedHeadersTrustedIps = local.cloudflare_ip_ranges
               }

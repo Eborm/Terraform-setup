@@ -90,12 +90,14 @@ resource "helm_release" "crowdsec" {
         enabled      = true
         isDeployment = false
 
-        # Read logs from Traefik pods.
+        # Read logs from Traefik pods. /var/log/containers holds symlinks, so
+        # inotify misses log rotation; polling keeps following the new file.
         acquisition = [
           {
-            namespace = "traefik"
-            podName   = "traefik-*"
-            program   = "traefik"
+            namespace            = "traefik"
+            podName              = "traefik-*"
+            program              = "traefik"
+            poll_without_inotify = true
           }
         ]
 
