@@ -68,6 +68,9 @@ resource "helm_release" "truenas_csi" {
 
         existingSecret    = kubernetes_secret_v1.truenas_api.metadata[0].name
         existingSecretKey = "api-key"
+
+        # iSCSI portal the nodes log in to.
+        iscsiPortal = "${var.truenas_host}:3260"
       }
 
       storageClasses = [
@@ -158,6 +161,38 @@ resource "helm_release" "truenas_csi" {
 
             "nfs.rootSquash" = "false"
             "nfs.networks"   = "192.168.68.0/24"
+          }
+        },
+        {
+          # Block storage (ZVOL over iSCSI) for databases. Each volume is
+          # attached by one node and formatted ext4, so PostgreSQL gets a
+          # normal disk instead of an NFS share.
+          name = "truenas-iscsi"
+
+          isDefault = false
+
+          reclaimPolicy = "Retain"
+
+          allowVolumeExpansion = true
+
+          volumeBindingMode = "Immediate"
+
+          parameters = {
+            protocol = "iscsi"
+
+            pool = var.truenas_pool
+
+            datasetPath = "k8s/iscsi"
+
+            compression = "LZ4"
+
+            sync = "STANDARD"
+
+            volblocksize = "16K"
+
+            "iscsi.blocksize"  = "4096"
+            "iscsi.chapUser"   = var.iscsi_chap_user
+            "iscsi.chapSecret" = var.iscsi_chap_secret
           }
         }
       ]

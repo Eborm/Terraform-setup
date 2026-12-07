@@ -52,3 +52,14 @@ variable "chart_version" {
   default     = "1.4.0"
 }
 
+variable "iscsi_chap_user" {
+  description = "CHAP username for the truenas-iscsi StorageClass."
+  type        = string
+  sensitive   = true
+}
+
+variable "iscsi_chap_secret" {
+  description = "CHAP secret (12 to 16 characters) for the truenas-iscsi StorageClass."
+  type        = string
+  sensitive   = true
+}

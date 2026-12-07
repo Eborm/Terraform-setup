@@ -51,3 +51,15 @@ variable "gid" {
   type        = number
   default     = 3000
 }
+
+variable "postgres_on_iscsi" {
+  description = "Run PostgreSQL on an iSCSI volume from TrueNAS instead of the NFS dataset. Switching starts PostgreSQL on an EMPTY volume: dump first, restore after."
+  type        = bool
+  default     = false
+}
+
+variable "postgres_iscsi_size" {
+  description = "Size of the iSCSI volume for PostgreSQL. Can be increased later."
+  type        = string
+  default     = "20Gi"
+}

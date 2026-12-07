@@ -205,3 +205,20 @@ variable "infisical_smtp_password" {
   sensitive   = true
   default     = ""
 }
+
+variable "truenas_iscsi_chap_user" {
+  description = "CHAP username for iSCSI volumes from TrueNAS."
+  type        = string
+  sensitive   = true
+}
+
+variable "truenas_iscsi_chap_secret" {
+  description = "CHAP secret for iSCSI volumes from TrueNAS (12 to 16 characters)."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(var.truenas_iscsi_chap_secret) >= 12 && length(var.truenas_iscsi_chap_secret) <= 16
+    error_message = "The CHAP secret must be 12 to 16 characters."
+  }
+}

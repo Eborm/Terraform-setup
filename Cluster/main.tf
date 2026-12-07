@@ -144,6 +144,9 @@ module "truenas_csi" {
   truenas_ca_certificate = var.truenas_ca_bundle
   postrender_runtime     = var.truenas_postrender_runtime
 
+  iscsi_chap_user   = var.truenas_iscsi_chap_user
+  iscsi_chap_secret = var.truenas_iscsi_chap_secret
+
   depends_on = [
     module.cilium
   ]
@@ -392,6 +395,8 @@ module "immich" {
 
   immich_media_path    = var.immich_media_path
   immich_postgres_path = var.immich_postgres_path
+
+  postgres_on_iscsi = true
 
   db_password = var.immich_db_password
 

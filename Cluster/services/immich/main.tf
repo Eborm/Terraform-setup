@@ -81,6 +81,29 @@ resource "kubernetes_persistent_volume_v1" "immich_postgres" {
   }
 }
 
+# PostgreSQL on an iSCSI volume from TrueNAS (see var.postgres_on_iscsi).
+# Immich does not support its database on a network share like NFS; iSCSI is a
+# block device that the node formats and mounts like a local disk.
+resource "kubernetes_persistent_volume_claim_v1" "immich_postgres_iscsi" {
+  count = var.postgres_on_iscsi ? 1 : 0
+
+  metadata {
+    name      = "immich-postgres-iscsi"
+    namespace = kubernetes_namespace_v1.immich.metadata[0].name
+  }
+
+  spec {
+    access_modes       = ["ReadWriteOnce"]
+    storage_class_name = "truenas-iscsi"
+
+    resources {
+      requests = {
+        storage = var.postgres_iscsi_size
+      }
+    }
+  }
+}
+
 resource "kubernetes_persistent_volume_claim_v1" "immich_media" {
   metadata {
     name      = "immich-media"
@@ -158,6 +181,11 @@ resource "kubernetes_deployment_v1" "immich_postgres" {
           run_as_user     = var.uid
           run_as_group    = var.gid
 
+          # Gives the iSCSI volume to this group. NFS ignores fsGroup, so this
+          # is harmless while the data is still on NFS.
+          fs_group               = var.gid
+          fs_group_change_policy = "OnRootMismatch"
+
           seccomp_profile {
             type = "RuntimeDefault"
           }
@@ -202,9 +230,16 @@ resource "kubernetes_deployment_v1" "immich_postgres" {
             value = "--data-checksums"
           }
 
-          env {
-            name  = "DB_STORAGE_TYPE"
-            value = "HDD"
+          # An ext4 volume has a lost+found directory in its root, and initdb
+          # needs an empty directory, so the data goes in a subdirectory. The NFS
+          # volume keeps its original layout (data at the volume root).
+          dynamic "env" {
+            for_each = var.postgres_on_iscsi ? ["pgdata"] : []
+
+            content {
+              name  = "PGDATA"
+              value = "/var/lib/postgresql/data/pgdata"
+            }
           }
 
           resources {
@@ -214,7 +249,7 @@ resource "kubernetes_deployment_v1" "immich_postgres" {
             }
 
             limits = {
-              cpu    = "2000m"
+              cpu    = "1000m"
               memory = "4Gi"
             }
           }
@@ -271,7 +306,11 @@ resource "kubernetes_deployment_v1" "immich_postgres" {
           name = "postgres"
 
           persistent_volume_claim {
-            claim_name = kubernetes_persistent_volume_claim_v1.immich_postgres.metadata[0].name
+            claim_name = (
+              var.postgres_on_iscsi
+              ? kubernetes_persistent_volume_claim_v1.immich_postgres_iscsi[0].metadata[0].name
+              : kubernetes_persistent_volume_claim_v1.immich_postgres.metadata[0].name
+            )
           }
         }
       }
@@ -280,7 +319,8 @@ resource "kubernetes_deployment_v1" "immich_postgres" {
 
   depends_on = [
     kubernetes_secret_v1.immich_database,
-    kubernetes_persistent_volume_claim_v1.immich_postgres
+    kubernetes_persistent_volume_claim_v1.immich_postgres,
+    kubernetes_persistent_volume_claim_v1.immich_postgres_iscsi
   ]
 }
 
@@ -544,7 +584,7 @@ resource "kubernetes_deployment_v1" "immich_server" {
             }
 
             limits = {
-              cpu    = "3000m"
+              cpu    = "1500m"
               memory = "4Gi"
             }
           }
@@ -684,7 +724,7 @@ resource "kubernetes_deployment_v1" "immich_machine_learning" {
             }
 
             limits = {
-              cpu    = "2000m"
+              cpu    = "1500m"
               memory = "4Gi"
             }
           }
