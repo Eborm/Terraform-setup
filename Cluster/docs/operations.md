@@ -192,6 +192,68 @@ If both replicas show the same NODE, spread them again:
 KUBECONFIG=../Infrastructure/kubeconfig kubectl -n kube-system rollout restart deploy/coredns
 ```
 
+## Recovery after a TrueNAS outage
+
+TrueNAS (`192.168.68.55`) holds the NFS and iSCSI volumes. When it is
+unreachable, the effects reach further than the apps that store data on it:
+
+- The TrueNAS CSI controller and node pods crash-loop ("no route to host").
+- CrowdSec's LAPI database is on NFS. When it hangs, the Traefik bouncer
+  cannot fetch decisions, and after 5 failed fetches it returns 403 to
+  every request on every host.
+- During that time CrowdSec can ban your own IP for
+  `http-generic-403-bf`, because every request got a 403. The sites then
+  keep returning 403 after TrueNAS is back.
+- iSCSI volumes (Immich Postgres) are remounted read-only by the kernel and
+  stay read-only after TrueNAS returns. Postgres fails with
+  `could not remove old lock file "postmaster.pid": Read-only file system`.
+
+Restarting pods while TrueNAS is down does not help: new pods cannot mount
+their volumes until it is reachable.
+
+Once TrueNAS answers again, run these steps from `Cluster/`.
+
+1. Check that the storage driver and CrowdSec are healthy:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n truenas-csi get pods
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec get pods
+   ```
+
+2. Remove any ban on your own public IP:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec exec deploy/crowdsec-lapi -- cscli decisions list
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec exec deploy/crowdsec-lapi -- cscli decisions delete --ip <your-ip>
+   ```
+
+3. Remount read-only iSCSI volumes. A container restart reuses the
+   read-only mount, so scale to 0 and wait until the VolumeAttachment is
+   gone before scaling back up:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n immich scale deploy/immich-postgres --replicas=0
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl get volumeattachment   # wait until the immich-postgres-iscsi PV is gone
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n immich scale deploy/immich-postgres --replicas=1
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n immich logs deploy/immich-postgres --tail=20
+   ```
+
+   Postgres runs crash recovery on start. "database system is ready to
+   accept connections" means it is back.
+
+4. Restart apps that crash-looped or hold stale NFS mounts:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n immich rollout restart deploy/immich-server
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n navidrome rollout restart deploy/navidrome
+   ```
+
+5. Check that no pods are left unhealthy:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl get pods -A | grep -v -E 'Running|Completed'
+   ```
+
 ## Release and configuration changes
 
 For each component upgrade:
