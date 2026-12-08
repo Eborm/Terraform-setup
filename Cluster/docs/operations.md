@@ -174,6 +174,24 @@ Stop the port-forward with Ctrl+C when finished.
 curl -fsS https://ntfy.bramwesel.me/v1/health
 ```
 
+## CoreDNS replica placement
+
+CoreDNS is deployed by Talos, not Terraform. Its anti-affinity is only
+"preferred", so both replicas can end up on the same node. If that node
+stalls, DNS lookups in the whole cluster time out.
+
+Re-check after node reboots and after `talosctl upgrade-k8s`:
+
+```bash
+KUBECONFIG=../Infrastructure/kubeconfig kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
+```
+
+If both replicas show the same NODE, spread them again:
+
+```bash
+KUBECONFIG=../Infrastructure/kubeconfig kubectl -n kube-system rollout restart deploy/coredns
+```
+
 ## Release and configuration changes
 
 For each component upgrade:

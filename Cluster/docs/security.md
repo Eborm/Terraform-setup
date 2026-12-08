@@ -152,6 +152,36 @@ The engine mode is supplied through the Traefik module variable
 
 The current root configuration sets it to `On`.
 
+### Per-router attachment
+
+Coraza is attached per router, not on the `websecure` entrypoint.
+The plugin makes Traefik buffer every response in full in memory
+before sending it, and the buffering response writer cannot hand
+over the connection for a WebSocket upgrade. As a global middleware
+this caused:
+
+- Traefik memory peaks of over 9 GiB while Immich previewed videos,
+  until Talos's OOM controller killed Traefik (and Grafana).
+- HTTP 500 on every WebSocket upgrade (Immich, Grafana, ntfy).
+
+Each Ingress carries the annotation
+`traefik.ingress.kubernetes.io/router.middlewares: traefik_coraza-waf-global@kubernetescrd`.
+New apps must include it.
+
+These Traefik IngressRoutes skip Coraza and have priority 1000, above
+the Ingress routers. `cloudflare-only` and `crowdsec-bouncer` still
+apply because they are global on the entrypoint.
+
+| IngressRoute | Host | Paths |
+|---|---|---|
+| `immich/immich-media` | immich | `/api/assets/{id}/original`, `/thumbnail`, `/video/playback`, `/video/stream/...`, `/api/download/archive`, `/api/socket.io/` |
+| `navidrome/navidrome-stream` | navidrome | `/rest/stream`, `/rest/download`, `/rest/getCoverArt` (with or without `.view`) |
+| `monitoring/grafana-live` | grafana | `/api/live/` |
+| `ntfy/ntfy-subscribe` | ntfy | `/<topics>/json`, `/sse`, `/raw`, `/ws` (subscribe streams; publishing keeps Coraza) |
+
+The Immich paths are from Immich v3.4.2. Check them when upgrading
+Immich.
+
 ### Standalone Coraza module
 
 A separate module exists at `security/coraza`.

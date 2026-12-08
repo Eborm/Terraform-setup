@@ -242,10 +242,12 @@ resource "helm_release" "traefik" {
             aliasHeadersStrategy = "delete"
 
             # Apply Cloudflare filtering first, then CrowdSec decisions.
+            # Coraza is not global: its plugin buffers every response in
+            # Traefik's memory and breaks WebSocket upgrades. Each Ingress
+            # attaches it per router, and media/streaming routes skip it.
             middlewares = [
               "traefik_cloudflare-only@kubernetescrd",
-              "traefik_crowdsec-bouncer@kubernetescrd",
-              "traefik_coraza-waf-global@kubernetescrd"
+              "traefik_crowdsec-bouncer@kubernetescrd"
             ]
 
             tls = {

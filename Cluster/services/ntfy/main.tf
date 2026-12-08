@@ -279,6 +279,8 @@ resource "kubernetes_ingress_v1" "ntfy" {
     annotations = {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
       "traefik.ingress.kubernetes.io/router.tls"         = "true"
+      # Coraza is attached per router, not on the entrypoint: every new Ingress must include this line.
+      "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"
     }
   }
 
@@ -304,6 +306,53 @@ resource "kubernetes_ingress_v1" "ntfy" {
           }
         }
       }
+    }
+  }
+
+  depends_on = [
+    kubernetes_deployment_v1.ntfy
+  ]
+}
+
+# ntfy subscribe streams, without Coraza. The Coraza plugin buffers each whole
+# response and cannot flush or hand over a connection, so JSON/SSE/raw streams
+# were held back and WebSocket upgrades (/<topic>/ws) returned 500. The topic
+# part also matches multi-topic subscriptions such as /alerts,other/json.
+# Publishing (POST/PUT /<topic>) stays on the Ingress with Coraza.
+# cloudflare-only and crowdsec-bouncer still apply: they are global on the
+# websecure entrypoint.
+resource "kubernetes_manifest" "ntfy_subscribe_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+
+    metadata = {
+      name      = "ntfy-subscribe"
+      namespace = kubernetes_namespace_v1.ntfy.metadata[0].name
+    }
+
+    spec = {
+      entryPoints = ["websecure"]
+
+      routes = [
+        {
+          kind  = "Rule"
+          match = "Host(`${var.hostname}`) && PathRegexp(`^/[^/]+/(json|sse|raw|ws)$`)"
+
+          # Above the Ingress router, whose priority is the length of its rule.
+          priority = 1000
+
+          services = [
+            {
+              name = kubernetes_service_v1.ntfy.metadata[0].name
+              port = 80
+            },
+          ]
+        },
+      ]
+
+      # Same default certificate as the Ingress.
+      tls = {}
     }
   }
 

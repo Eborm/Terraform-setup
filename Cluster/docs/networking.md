@@ -129,10 +129,23 @@ The HTTPS entrypoint applies:
 
 1. `cloudflare-only`
 2. `crowdsec-bouncer`
-3. `coraza-waf-global`
 
 This is the global middleware chain. Individual Ingress resources
 do not need to repeat these middleware references.
+
+`coraza-waf-global` is not global. Every Ingress must attach it
+itself with this annotation:
+
+```hcl
+"traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"
+```
+
+The `traefik_` prefix (with an underscore) comes from the CRD
+provider's `safeNaming`. A hyphen (`traefik-coraza-...`) does not
+resolve and breaks the router.
+
+See [security.md](security.md#coraza-waf) for why, and for the routes
+that skip Coraza.
 
 ### Access logs
 

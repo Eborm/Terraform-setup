@@ -97,6 +97,8 @@ resource "helm_release" "grafana" {
         annotations = {
           "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
           "traefik.ingress.kubernetes.io/router.tls"         = "true"
+          # Coraza is attached per router, not on the entrypoint: every new Ingress must include this line.
+          "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"
         }
 
         hosts    = [var.hostname]
@@ -173,4 +175,49 @@ resource "kubernetes_persistent_volume_claim_v1" "grafana_data" {
       }
     }
   }
+}
+
+# Grafana Live WebSocket route, without Coraza: the Coraza plugin's buffering
+# response writer cannot hand over a connection for a WebSocket upgrade, so
+# /api/live/ws returned 500. cloudflare-only and crowdsec-bouncer still apply:
+# they are global on the websecure entrypoint.
+resource "kubernetes_manifest" "grafana_live_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+
+    metadata = {
+      name      = "grafana-live"
+      namespace = var.namespace
+    }
+
+    spec = {
+      entryPoints = ["websecure"]
+
+      routes = [
+        {
+          kind  = "Rule"
+          match = "Host(`${var.hostname}`) && PathPrefix(`/api/live/`)"
+
+          # Above the Ingress router, whose priority is the length of its rule.
+          priority = 1000
+
+          services = [
+            {
+              # Service created by the Grafana Helm chart.
+              name = "grafana"
+              port = 80
+            },
+          ]
+        },
+      ]
+
+      # Same default certificate as the Ingress.
+      tls = {}
+    }
+  }
+
+  depends_on = [
+    helm_release.grafana
+  ]
 }

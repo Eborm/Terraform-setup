@@ -776,6 +776,8 @@ resource "kubernetes_ingress_v1" "immich" {
     annotations = {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
       "traefik.ingress.kubernetes.io/router.tls"         = "true"
+      # Coraza is attached per router, not on the entrypoint: every new Ingress must include this line.
+      "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"
     }
   }
 
@@ -830,4 +832,54 @@ resource "kubernetes_service_v1" "immich_machine_learning" {
 
     type = "ClusterIP"
   }
+}
+
+# Immich media and WebSocket routes, without Coraza. The Coraza plugin makes
+# Traefik buffer each whole response in memory (video previews pushed it past
+# 9 GiB) and cannot hand over a connection for a WebSocket upgrade
+# (/api/socket.io returned 500). cloudflare-only and crowdsec-bouncer still
+# apply: they are global on the websecure entrypoint. Paths are from
+# Immich v3.4.2; check them when upgrading Immich.
+resource "kubernetes_manifest" "immich_media_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+
+    metadata = {
+      name      = "immich-media"
+      namespace = kubernetes_namespace_v1.immich.metadata[0].name
+    }
+
+    spec = {
+      entryPoints = ["websecure"]
+
+      routes = [
+        {
+          kind = "Rule"
+          match = join(" || ", [
+            "Host(`${var.hostname}`) && PathRegexp(`^/api/assets/[^/]+/(original|thumbnail|video/playback|video/stream/.+)$`)",
+            "Host(`${var.hostname}`) && Path(`/api/download/archive`)",
+            "Host(`${var.hostname}`) && PathPrefix(`/api/socket.io/`)",
+          ])
+
+          # Above the Ingress router, whose priority is the length of its rule.
+          priority = 1000
+
+          services = [
+            {
+              name = kubernetes_service_v1.immich_server.metadata[0].name
+              port = 2283
+            },
+          ]
+        },
+      ]
+
+      # Same default certificate as the Ingress.
+      tls = {}
+    }
+  }
+
+  depends_on = [
+    kubernetes_deployment_v1.immich_server
+  ]
 }

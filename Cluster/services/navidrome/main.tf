@@ -304,6 +304,8 @@ resource "kubernetes_ingress_v1" "navidrome" {
     annotations = {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
       "traefik.ingress.kubernetes.io/router.tls"         = "true"
+      # Coraza is attached per router, not on the entrypoint: every new Ingress must include this line.
+      "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"
     }
   }
 
@@ -329,6 +331,50 @@ resource "kubernetes_ingress_v1" "navidrome" {
           }
         }
       }
+    }
+  }
+
+  depends_on = [
+    kubernetes_deployment_v1.navidrome
+  ]
+}
+
+# Navidrome streaming routes, without Coraza: the Coraza plugin makes Traefik
+# buffer each whole response in memory before sending it. Subsonic clients
+# call these with or without the .view suffix. cloudflare-only and
+# crowdsec-bouncer still apply: they are global on the websecure entrypoint.
+resource "kubernetes_manifest" "navidrome_stream_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+
+    metadata = {
+      name      = "navidrome-stream"
+      namespace = kubernetes_namespace_v1.navidrome.metadata[0].name
+    }
+
+    spec = {
+      entryPoints = ["websecure"]
+
+      routes = [
+        {
+          kind  = "Rule"
+          match = "Host(`${var.hostname}`) && PathRegexp(`^/rest/(stream|download|getCoverArt)(\\.view)?$`)"
+
+          # Above the Ingress router, whose priority is the length of its rule.
+          priority = 1000
+
+          services = [
+            {
+              name = kubernetes_service_v1.navidrome.metadata[0].name
+              port = 80
+            },
+          ]
+        },
+      ]
+
+      # Same default certificate as the Ingress.
+      tls = {}
     }
   }
 

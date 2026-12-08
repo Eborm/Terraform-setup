@@ -94,6 +94,8 @@ resource "kubernetes_ingress_v1" "whoami" {
     annotations = {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
       "traefik.ingress.kubernetes.io/router.tls"         = "true"
+      # Coraza is attached per router, not on the entrypoint: every new Ingress must include this line.
+      "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"
     }
   }
 
