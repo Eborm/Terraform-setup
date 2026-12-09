@@ -434,6 +434,28 @@ resource "helm_release" "traefik" {
           }
         },
 
+        # For Downtify only: a library page load has up to 10 API calls in
+        # flight through Coraza (measured 2026-12-09); 12 leaves room for one
+        # reload while the previous page's requests are still being handled.
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-inflight-downtify"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            inFlightReq = {
+              amount = 12
+              sourceCriterion = {
+                requestHost = true
+              }
+            }
+          }
+        },
+
         # The middlewares the Ingress annotations reference: the in-flight cap
         # first, then Coraza.
         {
@@ -468,6 +490,25 @@ resource "helm_release" "traefik" {
             chain = {
               middlewares = [
                 { name = "coraza-inflight-busy" },
+                { name = "coraza-waf-plugin" }
+              ]
+            }
+          }
+        },
+
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-waf-downtify"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            chain = {
+              middlewares = [
+                { name = "coraza-inflight-downtify" },
                 { name = "coraza-waf-plugin" }
               ]
             }

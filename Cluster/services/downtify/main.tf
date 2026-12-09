@@ -290,7 +290,8 @@ resource "kubernetes_ingress_v1" "downtify" {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
       "traefik.ingress.kubernetes.io/router.tls"         = "true"
       # Coraza is attached per router, not on the entrypoint: every new Ingress must include this line.
-      "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"
+      # Downtify's own chain allows 12 requests in flight (a library page load has up to 10 API calls at once).
+      "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-downtify@kubernetescrd"
     }
   }
 
@@ -318,4 +319,66 @@ resource "kubernetes_ingress_v1" "downtify" {
       }
     }
   }
+}
+
+# Downtify WebSocket, playback, file downloads, covers and static assets,
+# without Coraza: the Coraza plugin buffers each whole response in Traefik's
+# memory and cannot hand over a connection, so the WebSocket upgrade (/api/ws)
+# returned 500. Covers and assets are here because the library view loads 20+
+# of them at once, which an in-flight cap answered with 429s. Paths are
+# from Downtify 3.15.0 (check them when upgrading):
+# - /api/ws: live updates (WebSocket)
+# - /downloads/...: library files played or downloaded in the web UI
+# - /media/...: the same for slskd and extra library folders
+# - /api/stream/file: web player audio
+# - /api/v1/tracks/{id}/stream: mobile app audio
+# - /api/music-video/file: music videos
+# - /api/library/archive/{token}: zip download of selected files
+# - /api/backups/{name}: backup download (admin)
+# - /api/aurral/jobs/{id}/files/{index}: Aurral job file download
+# - /cover, /playlist-cover: album and playlist art (login required)
+# - /api/v1/tracks/{id}/cover: mobile app album art (login required)
+# - /api/monitor/playlists/{id}/cover: monitored playlist art (login required)
+# - /assets/...: the web app's own JS and CSS (public, like the page itself)
+# Only GET: writes to these paths (for example POST /api/backups/restore)
+# stay on the Ingress with Coraza. cloudflare-only and crowdsec-bouncer still
+# apply: they are global on the websecure entrypoint.
+resource "kubernetes_manifest" "downtify_stream_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+
+    metadata = {
+      name      = "downtify-stream"
+      namespace = kubernetes_namespace.downtify.metadata[0].name
+    }
+
+    spec = {
+      entryPoints = ["websecure"]
+
+      routes = [
+        {
+          kind  = "Rule"
+          match = "Host(`${var.hostname}`) && Method(`GET`) && (Path(`/api/ws`) || PathPrefix(`/downloads/`) || PathPrefix(`/media/`) || PathPrefix(`/assets/`) || Path(`/cover`) || Path(`/playlist-cover`) || PathRegexp(`^/api/(stream/file|v1/tracks/[^/]+/(stream|cover)|music-video/file|library/archive/[^/]+|backups/[^/]+|aurral/jobs/[^/]+/files/[^/]+|monitor/playlists/[^/]+/cover)$`))"
+
+          # Above the Ingress router, whose priority is the length of its rule.
+          priority = 1000
+
+          services = [
+            {
+              name = kubernetes_service.downtify.metadata[0].name
+              port = 80
+            },
+          ]
+        },
+      ]
+
+      # Same default certificate as the Ingress.
+      tls = {}
+    }
+  }
+
+  depends_on = [
+    kubernetes_deployment.downtify
+  ]
 }

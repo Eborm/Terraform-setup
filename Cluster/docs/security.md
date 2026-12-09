@@ -183,16 +183,17 @@ requests in flight before Coraza:
 
 | Chain | In-flight cap | Used by |
 |---|---:|---|
-| `coraza-waf-global` | 5 | immich, ntfy, downtify (and test-app when enabled) |
+| `coraza-waf-global` | 5 | immich, ntfy (and test-app when enabled) |
 | `coraza-waf-busy` | 8 | grafana, navidrome |
+| `coraza-waf-downtify` | 12 | downtify (a library page load has up to 10 API calls in flight) |
 
 - Requests over the cap get HTTP 429 without reaching Coraza.
 - The source criterion is `requestHost`, because the client IP is always a
   Cloudflare edge address.
 - Traefik builds a separate counter (and a separate Coraza instance pool)
   for every router, so each cap applies per app and per Traefik pod.
-- Worst case per Traefik pod: 3 × 5 + 2 × 8 = 31 Coraza requests at once
-  (36 with test-app enabled).
+- Worst case per Traefik pod: 2 × 5 + 2 × 8 + 12 = 38 Coraza requests at
+  once (43 with test-app enabled).
 
 Measured on 2026-12-09: keeping 5 requests in flight to ntfy for 30 seconds
 added about 420 MiB, roughly 85–105 MiB per request. A freshly started
@@ -215,9 +216,10 @@ apply because they are global on the entrypoint.
 | `navidrome/navidrome-stream` | navidrome | `/rest/stream`, `/rest/download`, `/rest/getCoverArt` (with or without `.view`) |
 | `monitoring/grafana-live` | grafana | `/api/live/` |
 | `ntfy/ntfy-subscribe` | ntfy | `/<topics>/json`, `/sse`, `/raw`, `/ws` (subscribe streams; publishing keeps Coraza) |
+| `downtify/downtify-stream` | downtify | GET only: `/api/ws`, `/downloads/...`, `/media/...`, `/api/stream/file`, `/api/v1/tracks/{id}/stream`, `/api/music-video/file`, `/api/library/archive/{token}`, `/api/backups/{name}`, `/api/aurral/jobs/{id}/files/{index}`, covers (`/cover`, `/playlist-cover`, `/api/v1/tracks/{id}/cover`, `/api/monitor/playlists/{id}/cover`), `/assets/...` |
 
-The Immich paths are from Immich v3.4.2. Check them when upgrading
-Immich.
+The Immich paths are from Immich v3.4.2 and the Downtify paths from
+Downtify 3.15.0. Check them when upgrading either app.
 
 ### Standalone Coraza module
 
