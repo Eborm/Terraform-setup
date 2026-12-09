@@ -133,8 +133,9 @@ The HTTPS entrypoint applies:
 This is the global middleware chain. Individual Ingress resources
 do not need to repeat these middleware references.
 
-`coraza-waf-global` is not global. Every Ingress must attach it
-itself with this annotation:
+`coraza-waf-global` is not global: it is a chain of an in-flight cap
+and the Coraza plugin. Every Ingress must attach it itself with this
+annotation:
 
 ```hcl
 "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"

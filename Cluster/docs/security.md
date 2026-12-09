@@ -118,7 +118,10 @@ The bouncer connects to:
 
 `crowdsec-service.crowdsec.svc.cluster.local:8080`
 
-The configured mode is `stream`.
+The configured mode is `stream`. The bouncer fetches the decision list
+every 15 seconds. After 20 failed fetches (about 5 minutes) it blocks all
+traffic; until then the last fetched list stays in force. Bouncer settings
+only take effect after a Traefik restart.
 
 The namespace has privileged Pod Security labels because the
 agent needs host log access.
@@ -136,9 +139,9 @@ Traefik loads the Coraza plugin:
 
 Configured plugin version: `v0.3.0`.
 
-The global middleware is named:
+The plugin middleware is named:
 
-`coraza-waf-global`
+`coraza-waf-plugin`
 
 It includes:
 
@@ -166,7 +169,41 @@ this caused:
 
 Each Ingress carries the annotation
 `traefik.ingress.kubernetes.io/router.middlewares: traefik_coraza-waf-global@kubernetescrd`.
-New apps must include it.
+New apps must include it. Grafana and Navidrome use
+`traefik_coraza-waf-busy@kubernetescrd` instead.
+
+### In-flight cap
+
+Every request in flight through Coraza gets its own copy of the rule set
+in Traefik's memory. A scanner sending 40 requests at once to Grafana
+pushed Traefik to 9.9 GiB and Talos killed it.
+
+The annotations therefore point to chain middlewares that cap the number of
+requests in flight before Coraza:
+
+| Chain | In-flight cap | Used by |
+|---|---:|---|
+| `coraza-waf-global` | 5 | immich, ntfy, downtify (and test-app when enabled) |
+| `coraza-waf-busy` | 8 | grafana, navidrome |
+
+- Requests over the cap get HTTP 429 without reaching Coraza.
+- The source criterion is `requestHost`, because the client IP is always a
+  Cloudflare edge address.
+- Traefik builds a separate counter (and a separate Coraza instance pool)
+  for every router, so each cap applies per app and per Traefik pod.
+- Worst case per Traefik pod: 3 × 5 + 2 × 8 = 31 Coraza requests at once
+  (36 with test-app enabled).
+
+Measured on 2026-12-09: keeping 5 requests in flight to ntfy for 30 seconds
+added about 420 MiB, roughly 85–105 MiB per request. A freshly started
+Traefik pod holds about 1.6 GiB of these copies. Idle copies are freed
+within about 10 minutes (down to about 100 MiB on a pod without traffic).
+
+Traefik also has a 4 GiB memory limit, so a burst over that restarts only
+Traefik. The chart sets `GOMEMLIMIT` to 75% of that limit
+(`deployment.goMemLimitPercentage`), so the Go GC frees idle Coraza
+instances more eagerly as memory approaches 3 GiB. It cannot free instances
+that are still handling a request.
 
 These Traefik IngressRoutes skip Coraza and have priority 1000, above
 the Ingress routers. `cloudflare-only` and `crowdsec-bouncer` still

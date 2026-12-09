@@ -76,6 +76,11 @@ resource "helm_release" "traefik" {
       deployment = {
         replicas = 2
 
+        # The chart sets GOMEMLIMIT to this share of the memory limit (3Gi of
+        # 4Gi). Near 3Gi the Go GC runs more often, so idle Coraza guests
+        # dropped from the WASM pool are freed before the 4Gi limit is hit.
+        goMemLimitPercentage = 0.75
+
         additionalVolumes = [
           {
             name     = "plugins-storage"
@@ -90,12 +95,16 @@ resource "helm_release" "traefik" {
       }
 
       # Reserve CPU and memory so Traefik keeps getting CPU time on a busy node.
-      # No memory limit: with the Coraza WAF (OWASP CRS) loaded Traefik needs
-      # more than 512Mi and was OOMKilled at that limit.
+      # Normal peaks are up to 2.7Gi (each Coraza request in flight loads its
+      # own copy of the rule set). The 4Gi limit makes a burst restart only
+      # Traefik instead of Talos killing other pods on the node.
       resources = {
         requests = {
           cpu    = "100m"
-          memory = "128Mi"
+          memory = "1Gi"
+        }
+        limits = {
+          memory = "4Gi"
         }
       }
 
@@ -323,12 +332,13 @@ resource "helm_release" "traefik" {
                 crowdsecLapiPath    = "/"
                 crowdsecLapiKeyFile = "/etc/traefik/crowdsec/BOUNCER_KEY_traefik"
 
-                # Stream mode fetches the decision list every 60 s. Allow 5
-                # failed fetches (about 5 minutes) before blocking all traffic,
-                # so a LAPI restart doesn't return 403 to everyone. During that
-                # time the last fetched blocklist stays in force.
-                updateIntervalSeconds = 60
-                updateMaxFailure      = 5
+                # Stream mode fetches the decision list every 15 s, so a new ban
+                # takes effect within 15 s. Allow 20 failed fetches (about 5
+                # minutes) before blocking all traffic, so a LAPI restart doesn't
+                # return 403 to everyone. During that time the last fetched
+                # blocklist stays in force.
+                updateIntervalSeconds = 15
+                updateMaxFailure      = 20
 
                 # Trust X-Forwarded-For only when the proxy is Cloudflare.
                 forwardedHeadersTrustedIps = local.cloudflare_ip_ranges
@@ -342,7 +352,7 @@ resource "helm_release" "traefik" {
           kind       = "Middleware"
 
           metadata = {
-            name      = "coraza-waf-global"
+            name      = "coraza-waf-plugin"
             namespace = "{{ .Release.Namespace }}"
           }
 
@@ -375,6 +385,91 @@ resource "helm_release" "traefik" {
                   "Include @owasp_crs/**.conf"
                 ]
               }
+            }
+          }
+        },
+
+        # Every request in flight through Coraza gets its own copy of the rule
+        # set, so cap how many requests per app reach it at once. Traefik
+        # builds a separate counter for each router, so the cap is per app.
+        # Requests over the cap get 429 without reaching Coraza. requestHost is
+        # used because the client IP is always a Cloudflare edge.
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-inflight"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            inFlightReq = {
+              amount = 5
+              sourceCriterion = {
+                requestHost = true
+              }
+            }
+          }
+        },
+
+        # For apps that send several requests at once in normal use: Grafana
+        # dashboards (panel queries, peak 8) and Navidrome clients (peak 7).
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-inflight-busy"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            inFlightReq = {
+              amount = 8
+              sourceCriterion = {
+                requestHost = true
+              }
+            }
+          }
+        },
+
+        # The middlewares the Ingress annotations reference: the in-flight cap
+        # first, then Coraza.
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-waf-global"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            chain = {
+              middlewares = [
+                { name = "coraza-inflight" },
+                { name = "coraza-waf-plugin" }
+              ]
+            }
+          }
+        },
+
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-waf-busy"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            chain = {
+              middlewares = [
+                { name = "coraza-inflight-busy" },
+                { name = "coraza-waf-plugin" }
+              ]
             }
           }
         }
