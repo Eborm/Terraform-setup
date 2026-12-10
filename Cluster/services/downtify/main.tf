@@ -130,12 +130,17 @@ resource "kubernetes_deployment" "downtify" {
       spec {
         automount_service_account_token = false
 
+        # Write as UID 3004 but with the library's group (3003, "navidrome" on
+        # TrueNAS). Navidrome (3002:3003) and the SMB share user (3003:3003)
+        # then can read and edit what Downtify downloads. With group 3004 the
+        # files were invisible to both. 3004 stays as an extra group for
+        # Downtify's own data, which is owned by 3004:3004.
         security_context {
           run_as_non_root     = true
           run_as_user         = 3004
-          run_as_group        = 3004
-          fs_group            = 3004
-          supplemental_groups = [3003]
+          run_as_group        = 3003
+          fs_group            = 3003
+          supplemental_groups = [3004]
 
           seccomp_profile {
             type = "RuntimeDefault"
@@ -160,12 +165,12 @@ resource "kubernetes_deployment" "downtify" {
 
           env {
             name  = "GID"
-            value = "3004"
+            value = "3003"
           }
 
           env {
             name  = "UMASK"
-            value = "0027"
+            value = "0007"
           }
 
           env {
@@ -183,7 +188,7 @@ resource "kubernetes_deployment" "downtify" {
             read_only_root_filesystem  = true
             run_as_non_root            = true
             run_as_user                = 3004
-            run_as_group               = 3004
+            run_as_group               = 3003
 
             capabilities {
               drop = ["ALL"]
