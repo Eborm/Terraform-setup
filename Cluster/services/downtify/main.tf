@@ -190,6 +190,9 @@ resource "kubernetes_deployment" "downtify" {
             }
           }
 
+          # /api/health answers in ~3 ms, but the 1 s default timed out during
+          # TrueNAS storage stalls and liveness killed the pod (exit 137). Each
+          # readiness flip also makes Traefik reload and rebuild its Coraza pool.
           readiness_probe {
             http_get {
               path = "/api/health"
@@ -198,6 +201,7 @@ resource "kubernetes_deployment" "downtify" {
 
             initial_delay_seconds = 10
             period_seconds        = 10
+            timeout_seconds       = 5
           }
 
           liveness_probe {
@@ -208,6 +212,8 @@ resource "kubernetes_deployment" "downtify" {
 
             initial_delay_seconds = 30
             period_seconds        = 20
+            timeout_seconds       = 5
+            failure_threshold     = 5
           }
 
           volume_mount {

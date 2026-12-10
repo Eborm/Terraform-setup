@@ -254,6 +254,28 @@ Once TrueNAS answers again, run these steps from `Cluster/`.
    KUBECONFIG=../Infrastructure/kubeconfig kubectl get pods -A | grep -v -E 'Running|Completed'
    ```
 
+## Known issues
+
+### Suspected storage stalls (to check against TrueNAS)
+
+At these times several apps with volumes on TrueNAS restarted together.
+Downtify's restarts were liveness kills (exit 137, reason `Error`, not
+`OOMKilled`); its logs show no error, only a clean start afterwards. The
+probe timeout was 1 s until 2026-12-10, so a short stall was enough.
+
+Compare these times with TrueNAS's logs and scheduled tasks (scrubs,
+snapshots, replication, SMART tests, updates):
+
+| Time (UTC) | Restarted (all reason `Error`) | Notes |
+|---|---|---|
+| 2026-12-07 01:42 | downtify, grafana, loki, one Traefik pod | Night time; nothing applied then. Look for a scheduled task. |
+| 2026-12-07 19:11 | downtify, loki (twice, also 19:14), truenas-csi controller sidecars, two Traefik pods | A Cilium agent and the Cilium operator also restarted, and Traefik changes were being applied that evening. This may be a network blip rather than storage. |
+| 2026-12-08 14:11 | downtify (2x), immich-server, immich-postgres, infisical postgres, redis and infisical, grafana | The TrueNAS outage (see above). truenas-csi pods crash-looped from 08:30; immich-server was also OOM-killed at 14:10:37 on talos-vwp-9t2. |
+
+The restart times come from `kube_pod_container_status_restarts_total` in
+Prometheus. The Traefik OOM kills on 2026-12-07 (19:21–19:58, with the old
+512Mi limit) are a separate problem and not part of these stalls.
+
 ## Release and configuration changes
 
 For each component upgrade:

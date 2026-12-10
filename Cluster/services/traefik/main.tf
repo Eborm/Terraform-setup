@@ -76,9 +76,9 @@ resource "helm_release" "traefik" {
       deployment = {
         replicas = 2
 
-        # The chart sets GOMEMLIMIT to this share of the memory limit (3Gi of
-        # 4Gi). Near 3Gi the Go GC runs more often, so idle Coraza guests
-        # dropped from the WASM pool are freed before the 4Gi limit is hit.
+        # The chart sets GOMEMLIMIT to this share of the memory limit (3.75Gi
+        # of 5Gi). Near that the Go GC runs more often, so idle Coraza guests
+        # dropped from the WASM pool are freed before the 5Gi limit is hit.
         goMemLimitPercentage = 0.75
 
         additionalVolumes = [
@@ -95,16 +95,21 @@ resource "helm_release" "traefik" {
       }
 
       # Reserve CPU and memory so Traefik keeps getting CPU time on a busy node.
-      # Normal peaks are up to 2.7Gi (each Coraza request in flight loads its
-      # own copy of the rule set). The 4Gi limit makes a burst restart only
-      # Traefik instead of Talos killing other pods on the node.
+      # Normal peaks are up to 3Gi (each Coraza request in flight loads its
+      # own copy of the rule set, and each config reload rebuilds the pool).
+      # The limit makes a burst restart only Traefik instead of Talos killing
+      # other pods on the node.
+      #
+      # 5Gi is temporary, only while Coraza runs in Traefik. Once AppSec
+      # phase B removes Coraza, measure Traefik's memory and lower the limit
+      # (target about 1Gi).
       resources = {
         requests = {
           cpu    = "100m"
           memory = "1Gi"
         }
         limits = {
-          memory = "4Gi"
+          memory = "5Gi"
         }
       }
 
@@ -187,6 +192,30 @@ resource "helm_release" "traefik" {
       api = {
         dashboard = false
         insecure  = false
+      }
+
+      # Expose :9100 through a ClusterIP Service and let Prometheus scrape it
+      # (Go heap, config reloads, request metrics). Router labels give the
+      # per-router status codes AppSec phase A needs. The traefik namespace
+      # has no NetworkPolicy and monitoring egress is open, so Prometheus can
+      # reach the pods.
+      metrics = {
+        prometheus = {
+          addRoutersLabels = true
+
+          service = {
+            enabled = true
+          }
+
+          serviceMonitor = {
+            enabled  = true
+            interval = "30s"
+
+            additionalLabels = {
+              release = "prometheus-operator"
+            }
+          }
+        }
       }
 
       service = {
