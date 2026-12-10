@@ -410,3 +410,29 @@ module "immich" {
     module.truenas_csi
   ]
 }
+
+module "n8n" {
+  source = "./services/n8n"
+
+  n8n_version = "3.5.6"
+
+  tailscale_hostname = "n8n"
+  tailnet_domain     = "tail1e7df1.ts.net"
+
+  # Existing n8n 2.41.4 data, copied once onto the new iSCSI volume. The
+  # dataset itself is only read. Set to null after a successful import.
+  storage_server_ip = var.truenas_ip
+  import_path       = var.n8n_import_path
+
+  # The 2-core nodes: talos-kv9-n0r (about 90% of its CPU requested) and
+  # talos-zg2-x5e (about 85%, runs a Traefik pod).
+  avoid_nodes = ["talos-kv9-n0r", "talos-zg2-x5e"]
+
+  encryption_key     = var.n8n_encryption_key
+  runners_auth_token = var.n8n_runners_auth_token
+
+  depends_on = [
+    module.tailscale_operator,
+    module.truenas_csi
+  ]
+}

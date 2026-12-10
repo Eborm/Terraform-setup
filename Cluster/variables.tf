@@ -163,6 +163,36 @@ variable "downtify_data_path" {
   default     = "/mnt/Storage/navidrome-data/dowtify"
 }
 
+variable "n8n_import_path" {
+  description = "TrueNAS NFS path with existing n8n data to import on first start. Set to null after a successful import."
+  type        = string
+  default     = "/mnt/Storage/n8n"
+}
+
+variable "n8n_encryption_key" {
+  description = "n8n encryption key for stored credentials. Must equal encryptionKey in the existing n8n config file."
+  type        = string
+  sensitive   = true
+}
+
+variable "n8n_runners_auth_token" {
+  description = "Shared token between n8n and its task runner sidecar."
+  type        = string
+  sensitive   = true
+}
+
+variable "minecraft_namespace" {
+  description = "Namespace of the Minecraft server (not deployed yet). n8n may reach its RCON port and receive webhooks from it."
+  type        = string
+  default     = "minecraft"
+}
+
+variable "minecraft_rcon_port" {
+  description = "Minecraft RCON container port that n8n may connect to."
+  type        = number
+  default     = 25575
+}
+
 variable "immich_media_path" {
   description = "Existing TrueNAS dataset for Immich media."
   type        = string

@@ -132,6 +132,52 @@ module "netpol_infisical" {
   depends_on = [module.infisical]
 }
 
+# The namespace comes from the n8n module output, so these policies depend
+# only on the namespace and not on the Deployment.
+module "netpol_n8n" {
+  source    = "./security/app-network-policy"
+  namespace = module.n8n.namespace
+
+  ingress = [
+    {
+      # The Tailscale operator's proxy pods forward tailnet traffic to the
+      # n8n Service, like Infisical. Only n8n listens on 5678.
+      name           = "n8n-from-tailscale"
+      port           = 5678
+      pod_labels     = { "app.kubernetes.io/name" = "n8n" }
+      from_namespace = "tailscale"
+    },
+    {
+      # The Minecraft server calls n8n webhooks on the ClusterIP Service.
+      name           = "n8n-from-minecraft"
+      port           = 5678
+      pod_labels     = { "app.kubernetes.io/name" = "n8n" }
+      from_namespace = var.minecraft_namespace
+    },
+  ]
+
+  # n8n sends RCON commands to the Minecraft server.
+  cluster_egress = [
+    {
+      name         = "n8n-to-minecraft-rcon"
+      port         = var.minecraft_rcon_port
+      pod_labels   = { "app.kubernetes.io/name" = "n8n" }
+      to_namespace = var.minecraft_namespace
+    },
+  ]
+
+  # HTTPS only (Discord webhooks, APIs, community node installs).
+  internet_egress = [
+    {
+      name       = "n8n"
+      pod_labels = { "app.kubernetes.io/name" = "n8n" }
+    },
+  ]
+
+  # n8n and its task runner talk over localhost inside the pod.
+  allow_same_namespace_egress = false
+}
+
 # ---------------------------------------------------------------------------
 # crowdsec: only the Traefik bouncer and CrowdSec itself may connect
 # ---------------------------------------------------------------------------

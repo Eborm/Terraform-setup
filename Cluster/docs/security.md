@@ -246,6 +246,7 @@ The supplied Terraform explicitly applies these Pod Security labels:
 | crowdsec | privileged | privileged | privileged |
 | node-exporter | privileged | not explicitly set | not explicitly set |
 | ntfy | restricted | restricted | restricted |
+| n8n | restricted | restricted | restricted |
 
 The privileged namespaces require review because they allow
 workloads to request security capabilities that restricted
@@ -269,6 +270,54 @@ Its security context includes:
 - Seccomp RuntimeDefault.
 - No service account token automount.
 
+## n8n
+
+n8n is reachable only on the tailnet, at `https://n8n.tail1e7df1.ts.net`,
+through the Tailscale operator's ingress (the same setup as Infisical).
+There is no Traefik IngressRoute and no public DNS name: the editor, the
+REST API (`/rest/`) and webhooks (`/webhook/`) are all tailnet-only.
+
+Configured version: `3.5.6` (n8n and task runner images).
+
+Why: n8n runs workflows with stored credentials and has a long advisory
+history. From 2025 to December 2026 its GitHub repository published over
+250 security advisories, 22 of them critical, including expression
+sandbox escapes, code execution on the host, stored XSS and unauthenticated
+webhook issues. Keeping every route off the internet means an unpatched
+advisory needs a tailnet login before it can be used.
+
+In the cluster:
+
+- Only the Tailscale proxy pods and the Minecraft namespace may connect,
+  on port 5678. Minecraft calls webhooks on the ClusterIP Service
+  `n8n.n8n.svc.cluster.local:5678`, not through the tailnet.
+- n8n may only reach DNS, the internet on port 443 and the Minecraft
+  RCON port. The LAN, TrueNAS and the rest of the cluster are blocked.
+- Code nodes run in a task runner sidecar (external mode), not in the n8n
+  process.
+- The Execute Command, Local File Trigger, Read/Write Files from Disk, SSH
+  and Git nodes are not loaded (`NODES_EXCLUDE`). Execute Command has an
+  advisory without a fix (GHSA-365g-vjw2-grx8), because running commands is
+  what it does.
+- Code nodes cannot read environment variables, and telemetry, version
+  checks and the personalization survey are off.
+- The pod runs under the restricted Pod Security level: UID 1000, no
+  capabilities, no privilege escalation and a read-only root filesystem.
+
+The encryption key (`n8n_encryption_key`) encrypts every stored credential.
+Keep a copy in Infisical. Without it the credentials cannot be decrypted.
+
+### Update policy
+
+- Watch the GitHub security advisories for `n8n-io/n8n` (Watch → Custom →
+  Security alerts).
+- Update within days of an advisory that affects the pinned version.
+  Change `n8n_version` in `main.tf`: it sets both the n8n and the task
+  runner image, which must match.
+- n8n 3.x cannot go back to 2.x. Before a major upgrade, run the Migration
+  Report on the old version (Settings → Migration Report) and keep a copy
+  of the data volume.
+
 ## Kubernetes Secrets
 
 Sensitive configuration is managed through Kubernetes Secrets.
@@ -282,6 +331,7 @@ Examples include:
 - Grafana administrator password.
 - ntfy server authentication configuration.
 - Alertmanager webhook token.
+- n8n encryption key and task runner token.
 
 Where supported, Terraform uses `data_wo` and
 `data_wo_revision` for write-only Secret values.
