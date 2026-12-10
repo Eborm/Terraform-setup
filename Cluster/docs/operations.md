@@ -256,25 +256,44 @@ Once TrueNAS answers again, run these steps from `Cluster/`.
 
 ## Known issues
 
-### Suspected storage stalls (to check against TrueNAS)
+### Storage stalls: TrueNAS host out of memory
 
-At these times several apps with volumes on TrueNAS restarted together.
-Downtify's restarts were liveness kills (exit 137, reason `Error`, not
-`OOMKilled`); its logs show no error, only a clean start afterwards. The
-probe timeout was 1 s until 2026-12-10, so a short stall was enough.
+**Root cause (found 2026-12-10).** The Proxmox host clanker-03 has 14 GiB of
+RAM and ran TrueNAS (12 GiB) and the control-plane VM cp-03 (talos-ajm-nra,
+4 GiB). That is more than the host has, so the host swapped. On
+2026-12-10 its kernel oopsed in the swap path at 03:29 and locked up in
+khugepaged at 15:54 (host clock). While the host stalls, TrueNAS stops
+answering NFS, iSCSI and its API, and cp-03 hangs with it.
 
-Compare these times with TrueNAS's logs and scheduled tasks (scrubs,
-snapshots, replication, SMART tests, updates):
+**Fix.** Transparent huge pages are off on the host, and the host reboots
+by itself on a lockup. TrueNAS goes down to 8 GiB so the two VMs fit in
+the host's memory.
 
-| Time (UTC) | Restarted (all reason `Error`) | Notes |
+**What a stall does in the cluster:**
+
+- NFS mounts block and retry ("nfs: server 192.168.68.55 not responding").
+  Apps hang or fail their probes and restart, but recover once TrueNAS is
+  back. A mount can stay hung on one node after the others have recovered.
+- iSCSI volumes break for good. After 120 s without a session
+  (`replacement_timeout`), the kernel fails the writes, ext4 aborts its
+  journal and remounts the filesystem read-only (`emergency_ro`). The pod
+  stays `Running` but cannot write. It needs a stop, a filesystem check and
+  a fresh mount.
+- The truenas-csi controller crash-loops while the TrueNAS API is
+  unreachable (all reason `Error`, never `OOMKilled`).
+
+| Time (UTC) | What happened | Notes |
 |---|---|---|
-| 2026-12-07 01:42 | downtify, grafana, loki, one Traefik pod | Night time; nothing applied then. Look for a scheduled task. |
-| 2026-12-07 19:11 | downtify, loki (twice, also 19:14), truenas-csi controller sidecars, two Traefik pods | A Cilium agent and the Cilium operator also restarted, and Traefik changes were being applied that evening. This may be a network blip rather than storage. |
-| 2026-12-08 14:11 | downtify (2x), immich-server, immich-postgres, infisical postgres, redis and infisical, grafana | The TrueNAS outage (see above). truenas-csi pods crash-looped from 08:30; immich-server was also OOM-killed at 14:10:37 on talos-vwp-9t2. |
+| 2026-12-07 01:42 | downtify, grafana, loki and one Traefik pod restarted | Night time; nothing applied then. Most likely the same cause. |
+| 2026-12-07 19:11 | downtify, loki (twice, also 19:14), truenas-csi controller sidecars and two Traefik pods restarted | A Cilium agent and the Cilium operator also restarted, and Traefik changes were being applied that evening, so this may be a network blip instead. |
+| 2026-12-08 08:30–14:13 | TrueNAS outage: downtify (2x), immich-server, immich-postgres, infisical postgres, redis and infisical, grafana restarted | The truenas-csi controller restarted about 270 times in this window, roughly 10–18 times an hour per container. immich-server was also OOM-killed at 14:10:37 on talos-vwp-9t2. |
+| 2026-12-10 15:11–16:07 | iSCSI errors from 15:11; both iSCSI volumes went read-only; NFS stalled on four workers from 15:59 until about 16:07 | The iSCSI sessions gave up at 15:58:51 (n8n-data on talos-odh-c30) and 15:59:15 (immich-postgres-iscsi on talos-kv9-n0r), and ext4 remounted both read-only. Immich's Postgres then failed every new connection; n8n failed silently. NFS on talos-odh-c30 stayed hung until 17:30. The truenas-csi controller had 303 restarts in total, almost all from 2026-12-08. |
+| 2026-12-10 17:27–17:30 | clanker-03 rebooted after a lockup | TrueNAS and cp-03 were down; cp-03 booted at 17:28:49 and etcd rejoined healthy. The hung NFS mounts recovered at 17:30. |
 
-The restart times come from `kube_pod_container_status_restarts_total` in
-Prometheus. The Traefik OOM kills on 2026-12-07 (19:21–19:58, with the old
-512Mi limit) are a separate problem and not part of these stalls.
+The restart times before 2026-12-10 come from
+`kube_pod_container_status_restarts_total` in Prometheus. The csi-controller
+restarts come from its start-up lines in Loki. The Traefik OOM kills on
+2026-12-07 (19:21–19:58, with the old 512Mi limit) are a separate problem.
 
 ## Release and configuration changes
 

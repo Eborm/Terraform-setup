@@ -164,9 +164,9 @@ variable "downtify_data_path" {
 }
 
 variable "n8n_import_path" {
-  description = "TrueNAS NFS path with existing n8n data to import on first start. Set to null after a successful import."
+  description = "TrueNAS NFS path with existing n8n data to import on first start, or null for no import. The data from /mnt/Storage/n8n was imported on 2026-12-10."
   type        = string
-  default     = "/mnt/Storage/n8n"
+  default     = null
 }
 
 variable "n8n_encryption_key" {
