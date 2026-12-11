@@ -247,6 +247,7 @@ The supplied Terraform explicitly applies these Pod Security labels:
 | node-exporter | privileged | not explicitly set | not explicitly set |
 | ntfy | restricted | restricted | restricted |
 | n8n | restricted | restricted | restricted |
+| couchdb | restricted | restricted | restricted |
 
 The privileged namespaces require review because they allow
 workloads to request security capabilities that restricted
@@ -318,6 +319,58 @@ Keep a copy in Infisical. Without it the credentials cannot be decrypted.
   Report on the old version (Settings → Migration Report) and keep a copy
   of the data volume.
 
+## CouchDB (Obsidian LiveSync)
+
+CouchDB is the sync server for Obsidian's Self-hosted LiveSync plugin. It
+is reachable only on the tailnet, at `https://couchdb.tail1e7df1.ts.net`,
+through the Tailscale operator's ingress (the same setup as n8n). Obsidian
+on iOS and Android only syncs over HTTPS with a valid certificate, which the
+Tailscale ingress provides. There is no Traefik route, no Cloudflare record
+and no Coraza: nothing about CouchDB is public. Fauxton, the admin UI at
+`/_utils`, is on the same port and just as tailnet-only.
+
+Configured version: `3.5.3` (official `couchdb` image). 3.5.4 (2026-12-08)
+has more security fixes, among them `POST /_replicate` requiring an admin,
+but no image yet; update when the `3.5.4` tag appears on Docker Hub.
+
+Access:
+
+- Obsidian logs in as a separate non-admin user (`obsidian`). It is the
+  only member of one database (`obsidian`) through that database's
+  `_security` document. It cannot list or open other databases, create
+  databases, write design documents, change `_security` or read the server
+  configuration (checked on 3.5.3).
+- The server admin is only for Fauxton and the `couchdb-init` Job, which
+  creates the database and the sync user. Every request except `/_up` needs
+  a login (`require_valid_user`).
+- Notes are end-to-end encrypted by the plugin before they leave a device,
+  and path obfuscation hides file names. CouchDB, TrueNAS and the snapshots
+  only hold ciphertext; the passphrase never reaches the server.
+
+In the cluster:
+
+- Only the Tailscale proxy pod of the couchdb ingress and the init Job may
+  connect, on port 5984.
+- CouchDB may only reach DNS: no internet, no LAN and no other pods. That
+  also stops a replication job from reaching anything outside.
+- The Service exposes 5984 only. The Erlang distribution ports (4369 and
+  9100-9200) are never exposed, and nothing listens on them: the image
+  starts Erlang without a node name, so distribution is off.
+- The pod runs under the restricted Pod Security level: UID 5984, no
+  capabilities, no privilege escalation and a read-only root filesystem.
+  The LiveSync settings come from a ConfigMap; the admin entry is written
+  to a memory-backed `local.d`, so it never lands on the node's disk and
+  config edits made in Fauxton are dropped on restart.
+
+### Backup
+
+The database lives on an iSCSI zvol on TrueNAS (`couchdb-data`, Retain).
+Back it up with TrueNAS snapshots of that zvol. Every device also keeps a
+full copy of the vault, so a lost server can be rebuilt by creating an
+empty database and letting a device upload again. Without the end-to-end
+encryption passphrase a snapshot cannot be read, so keep the passphrase in
+Infisical.
+
 ## Kubernetes Secrets
 
 Sensitive configuration is managed through Kubernetes Secrets.
@@ -332,6 +385,7 @@ Examples include:
 - ntfy server authentication configuration.
 - Alertmanager webhook token.
 - n8n encryption key and task runner token.
+- CouchDB admin credentials, session cookie secret and sync user password.
 
 Where supported, Terraform uses `data_wo` and
 `data_wo_revision` for write-only Secret values.

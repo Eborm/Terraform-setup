@@ -178,6 +178,48 @@ module "netpol_n8n" {
   allow_same_namespace_egress = false
 }
 
+module "netpol_couchdb" {
+  source    = "./security/app-network-policy"
+  namespace = module.couchdb.namespace
+
+  ingress = [
+    {
+      # Only the Tailscale proxy pod for the couchdb ingress, not every pod
+      # in the tailscale namespace.
+      name           = "couchdb-from-tailscale"
+      port           = 5984
+      pod_labels     = { "app.kubernetes.io/name" = "couchdb" }
+      from_namespace = "tailscale"
+      from_pod_labels = {
+        "tailscale.com/managed"            = "true"
+        "tailscale.com/parent-resource-ns" = module.couchdb.namespace
+      }
+    },
+    {
+      # The init Job creates the database and the sync user.
+      name            = "couchdb-from-init"
+      port            = 5984
+      pod_labels      = { "app.kubernetes.io/name" = "couchdb" }
+      from_namespace  = module.couchdb.namespace
+      from_pod_labels = { "app.kubernetes.io/name" = "couchdb-init" }
+    },
+  ]
+
+  cluster_egress = [
+    {
+      name          = "init-to-couchdb"
+      port          = 5984
+      pod_labels    = { "app.kubernetes.io/name" = "couchdb-init" }
+      to_namespace  = module.couchdb.namespace
+      to_pod_labels = { "app.kubernetes.io/name" = "couchdb" }
+    },
+  ]
+
+  # CouchDB itself gets DNS only: no internet, no LAN, no other pods. That
+  # also stops a replication job from reaching anything outside.
+  allow_same_namespace_egress = false
+}
+
 # ---------------------------------------------------------------------------
 # crowdsec: only the Traefik bouncer and CrowdSec itself may connect
 # ---------------------------------------------------------------------------

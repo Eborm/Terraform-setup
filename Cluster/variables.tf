@@ -181,6 +181,30 @@ variable "n8n_runners_auth_token" {
   sensitive   = true
 }
 
+variable "couchdb_admin_username" {
+  description = "CouchDB server admin user (Fauxton and the init Job, never Obsidian)."
+  type        = string
+  sensitive   = true
+}
+
+variable "couchdb_admin_password" {
+  description = "CouchDB server admin password, at least 32 alphanumeric characters."
+  type        = string
+  sensitive   = true
+}
+
+variable "couchdb_secret" {
+  description = "Secret that signs CouchDB session cookies, at least 32 alphanumeric characters."
+  type        = string
+  sensitive   = true
+}
+
+variable "couchdb_sync_password" {
+  description = "Password of the non-admin CouchDB user that Obsidian LiveSync logs in with, at least 24 alphanumeric characters."
+  type        = string
+  sensitive   = true
+}
+
 variable "minecraft_namespace" {
   description = "Namespace of the Minecraft server (not deployed yet). n8n may reach its RCON port and receive webhooks from it."
   type        = string

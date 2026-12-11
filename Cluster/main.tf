@@ -436,3 +436,29 @@ module "n8n" {
     module.truenas_csi
   ]
 }
+
+module "couchdb" {
+  source = "./services/couchdb"
+
+  couchdb_version = "3.5.3"
+
+  tailscale_hostname = "couchdb"
+  tailnet_domain     = "tail1e7df1.ts.net"
+
+  database      = "obsidian"
+  sync_username = "obsidian"
+
+  # The 2-core nodes: talos-kv9-n0r (about 90% of its CPU requested) and
+  # talos-zg2-x5e (about 85%, runs a Traefik pod).
+  avoid_nodes = ["talos-kv9-n0r", "talos-zg2-x5e"]
+
+  admin_username = var.couchdb_admin_username
+  admin_password = var.couchdb_admin_password
+  couchdb_secret = var.couchdb_secret
+  sync_password  = var.couchdb_sync_password
+
+  depends_on = [
+    module.tailscale_operator,
+    module.truenas_csi
+  ]
+}
