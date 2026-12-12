@@ -427,10 +427,6 @@ module "n8n" {
   storage_server_ip = var.truenas_ip
   import_path       = var.n8n_import_path
 
-  # The 2-core nodes: talos-kv9-n0r (about 90% of its CPU requested) and
-  # talos-zg2-x5e (about 85%, runs a Traefik pod).
-  avoid_nodes = ["talos-kv9-n0r", "talos-zg2-x5e"]
-
   encryption_key     = var.n8n_encryption_key
   runners_auth_token = var.n8n_runners_auth_token
 
@@ -450,10 +446,6 @@ module "couchdb" {
 
   database      = "obsidian"
   sync_username = "obsidian"
-
-  # The 2-core nodes: talos-kv9-n0r (about 90% of its CPU requested) and
-  # talos-zg2-x5e (about 85%, runs a Traefik pod).
-  avoid_nodes = ["talos-kv9-n0r", "talos-zg2-x5e"]
 
   admin_username = var.couchdb_admin_username
   admin_password = var.couchdb_admin_password

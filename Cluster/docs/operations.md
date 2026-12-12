@@ -302,6 +302,16 @@ Prometheus kept its TSDB on an emptyDir until 2026-12-12, so the drain of
 talos-odh-c30 on 2026-12-10 wiped everything before 17:37 that day. It has
 been on a persistent iSCSI volume since then.
 
+## Follow-ups
+
+- **DHCP reservations for the Talos nodes, then the Talos apply.** wn-01
+  (talos-odh-c30) moved from 192.168.68.161 to .177 through DHCP. A plan
+  in `../Infrastructure` therefore wants to re-apply the Talos machine
+  configuration to all seven nodes (wn-01's endpoint changes from .161 to
+  .177) and replace the local `talosconfig`. Leave both alone until every
+  node has a DHCP reservation. Then review and apply that plan by itself.
+  Until then, apply Infrastructure changes with `-target=module.proxmox`.
+
 ## Release and configuration changes
 
 For each component upgrade:
