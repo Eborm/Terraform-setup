@@ -111,6 +111,23 @@ resource "helm_release" "loki" {
         }
       }
 
+      # memcached caches. The chart sets request = limit = 1.2 x allocatedMemory
+      # (MB), and the CPU request to allocatedCPU. Its defaults (8192 MB and
+      # 500m for the chunks cache) reserved 9.6Gi and half a core while the
+      # cache held about 300 MB and used under 0.01 core (measured
+      # 2026-12-12). Memcached evicts the oldest entries when full.
+      chunksCache = {
+        allocatedMemory = 1024
+        allocatedCPU    = "100m"
+      }
+
+      # Query results; it held nothing on 2026-12-12 (Grafana queries mostly
+      # recent data).
+      resultsCache = {
+        allocatedMemory = 256
+        allocatedCPU    = "100m"
+      }
+
       test = {
         enabled = false
       }
