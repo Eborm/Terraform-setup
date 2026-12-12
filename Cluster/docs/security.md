@@ -106,6 +106,25 @@ The LAPI has one replica and an internal ClusterIP service.
 
 Both use the `truenas-nfs` StorageClass.
 
+### Agent registration post-renderer
+
+Each agent registers with LAPI in its `wait-for-lapi-and-register`
+init container. Chart 0.24.2 hardcodes a 50Mi memory limit there
+(crowdsecurity/helm-charts issue #366). `cscli` is about 110 MB, so
+after a node reboot it thrashed the page cache and hung for minutes
+(talos-odh-c30 on 2026-12-10, talos-zg2-x5e and talos-kv9-n0r on
+2026-12-12).
+
+Terraform raises only that limit to 256Mi with a Helm post-renderer:
+
+- `security/crowdsec/postrender-crowdsec.sh`
+- `security/crowdsec/postrender-crowdsec.ps1`
+
+`postrender_runtime` selects Bash (default) or PowerShell 7, as for
+TrueNAS CSI. The scripts fail if they do not patch exactly one limit,
+so a chart change stops the apply instead of silently skipping the fix.
+Remove the post-renderer when issue #366 is fixed upstream.
+
 ### Bouncer
 
 The Traefik bouncer key is stored in a Kubernetes Secret.

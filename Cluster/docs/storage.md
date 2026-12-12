@@ -49,7 +49,8 @@ The post-renderer has Bash and PowerShell implementations:
 - `postrender-truenas-csi.sh`
 - `postrender-truenas-csi.ps1`
 
-The runtime is selected using `truenas_postrender_runtime`.
+The runtime is selected using `postrender_runtime`, which also
+selects the CrowdSec post-renderer.
 
 The default is Bash. Native Windows users can select PowerShell 7.
 

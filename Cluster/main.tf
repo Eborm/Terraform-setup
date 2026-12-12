@@ -142,7 +142,7 @@ module "truenas_csi" {
   truenas_api_key        = var.truenas_api_key
   insecure_skip_tls      = var.truenas_insecure_skip_tls
   truenas_ca_certificate = var.truenas_ca_bundle
-  postrender_runtime     = var.truenas_postrender_runtime
+  postrender_runtime     = var.postrender_runtime
 
   iscsi_chap_user   = var.truenas_iscsi_chap_user
   iscsi_chap_secret = var.truenas_iscsi_chap_secret
@@ -156,6 +156,7 @@ module "crowdsec" {
   source = "./security/crowdsec"
 
   crowdsec_bouncer_key = var.crowdsec_bouncer_key
+  postrender_runtime   = var.postrender_runtime
 
   depends_on = [
     module.truenas_csi

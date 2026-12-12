@@ -28,6 +28,23 @@ resource "helm_release" "crowdsec" {
   atomic  = true
   timeout = 600
 
+  # Works around crowdsecurity/helm-charts issue #366: the chart hardcodes a
+  # 50Mi memory limit on the agent's wait-for-lapi-and-register init
+  # container, which made cscli hang after node reboots. The post-renderer
+  # raises that limit to 256Mi. Remove it when the issue is fixed upstream.
+  postrender = {
+    binary_path = var.postrender_runtime == "pwsh" ? "pwsh" : "bash"
+    args = var.postrender_runtime == "pwsh" ? [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-File",
+      "${path.module}/postrender-crowdsec.ps1"
+      ] : [
+      "${path.module}/postrender-crowdsec.sh"
+    ]
+  }
+
   values = [
     yamlencode({
       # Talos uses containerd.

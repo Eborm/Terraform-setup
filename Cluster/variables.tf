@@ -34,14 +34,14 @@ variable "truenas_insecure_skip_tls" {
   default     = true
 }
 
-variable "truenas_postrender_runtime" {
-  description = "Executable used for the Helm post-renderer: bash on WSL/Linux or pwsh on native Windows."
+variable "postrender_runtime" {
+  description = "Executable used for the Helm post-renderers (TrueNAS CSI, CrowdSec): bash on WSL/Linux or pwsh on native Windows."
   type        = string
   default     = "bash"
 
   validation {
-    condition     = contains(["bash", "pwsh"], var.truenas_postrender_runtime)
-    error_message = "truenas_postrender_runtime must be either bash or pwsh."
+    condition     = contains(["bash", "pwsh"], var.postrender_runtime)
+    error_message = "postrender_runtime must be either bash or pwsh."
   }
 }
 

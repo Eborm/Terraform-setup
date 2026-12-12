@@ -33,3 +33,14 @@ variable "crowdsec_bouncer_key" {
   type        = string
   sensitive   = true
 }
+
+variable "postrender_runtime" {
+  description = "Executable used for the Helm post-renderer: bash on WSL/Linux or pwsh on native Windows."
+  type        = string
+  default     = "bash"
+
+  validation {
+    condition     = contains(["bash", "pwsh"], var.postrender_runtime)
+    error_message = "postrender_runtime must be either bash or pwsh."
+  }
+}
