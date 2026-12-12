@@ -15,6 +15,18 @@ variable "retention" {
   default     = "120h"
 }
 
+variable "storage_class_name" {
+  description = "StorageClass for the Alertmanager volume (silences and notification log)."
+  type        = string
+  default     = "truenas-iscsi"
+}
+
+variable "storage_size" {
+  description = "Size of the Alertmanager volume."
+  type        = string
+  default     = "1Gi"
+}
+
 variable "ntfy_url" {
   description = "ntfy webhook URL for Alertmanager notifications"
   type        = string

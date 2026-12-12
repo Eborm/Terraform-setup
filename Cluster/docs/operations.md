@@ -281,6 +281,9 @@ the host's memory.
   a fresh mount.
 - The truenas-csi controller crash-loops while the TrueNAS API is
   unreachable (all reason `Error`, never `OOMKilled`).
+- Since 2026-12-12 Prometheus and Alertmanager are on iSCSI too. A long
+  stall can turn their volumes read-only, so monitoring may be the first
+  thing that needs the same recovery.
 
 | Time (UTC) | What happened | Notes |
 |---|---|---|
@@ -294,6 +297,10 @@ The restart times before 2026-12-10 come from
 `kube_pod_container_status_restarts_total` in Prometheus. The csi-controller
 restarts come from its start-up lines in Loki. The Traefik OOM kills on
 2026-12-07 (19:21–19:58, with the old 512Mi limit) are a separate problem.
+
+Prometheus kept its TSDB on an emptyDir until 2026-12-12, so the drain of
+talos-odh-c30 on 2026-12-10 wiped everything before 17:37 that day. It has
+been on a persistent iSCSI volume since then.
 
 ## Release and configuration changes
 

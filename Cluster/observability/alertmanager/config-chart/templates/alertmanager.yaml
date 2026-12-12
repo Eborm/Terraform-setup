@@ -10,5 +10,22 @@ spec:
   retention: {{ .Values.alertmanager.retention | quote }}
   configSecret: {{ .Values.alertmanager.configSecret | quote }}
 
+  # The image runs as nobody (65534). fsGroup makes the iSCSI volume
+  # writable for it.
+  securityContext:
+{{ toYaml .Values.alertmanager.securityContext | indent 4 }}
+
+  # Silences and the notification log, so they survive a restart. The
+  # StatefulSet keeps the PVC when the pod or this resource is deleted.
+  storage:
+    volumeClaimTemplate:
+      spec:
+        storageClassName: {{ .Values.alertmanager.storage.storageClassName | quote }}
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: {{ .Values.alertmanager.storage.size | quote }}
+
   resources:
 {{ toYaml .Values.alertmanager.resources | indent 4 }}

@@ -50,7 +50,8 @@ a `monitoring.coreos.com/v1` Prometheus custom resource.
 | Name | prometheus |
 | Replicas | 1 |
 | Retention | 7d |
-| Retention size | 8GB |
+| Retention size | 15GB |
+| Storage | 20Gi PVC, `truenas-iscsi` |
 | Scrape interval | 30s |
 | Evaluation interval | 30s |
 | Admin API | Disabled |
@@ -110,11 +111,23 @@ No public Prometheus Ingress is defined in the supplied configuration.
 
 ### Persistence
 
-The Prometheus custom resource in the supplied configuration
-does not define a storage volume or PVC.
+The TSDB lives on an iSCSI volume (20Gi, `truenas-iscsi`, Retain),
+created by the operator from `storage.volumeClaimTemplate` as
+`prometheus-prometheus-db-prometheus-prometheus-0`. Until 2026-12-12 it
+was an emptyDir, so every reschedule wiped the history.
 
-Treat Prometheus TSDB data as non-persistent until a persistent
-volume is explicitly configured and verified.
+- `retentionSize` is 15GB (blocks and WAL). Prometheus deletes the oldest
+  blocks before that, so the volume never fills; the remaining space is
+  for compaction.
+- The pod runs as `nobody` (65534) with `fsGroup: 65534`, so the volume is
+  writable.
+- The StatefulSet keeps the PVC when the pod, the StatefulSet or the
+  Prometheus resource is deleted (`whenDeleted: Retain`). A recreated
+  Prometheus with the same name mounts the same PVC again. If the PVC
+  itself is deleted, the PV and the zvol stay on TrueNAS (Retain) and must
+  be cleaned up by hand.
+- Like every iSCSI volume, it goes read-only if TrueNAS is unreachable for
+  more than 120 s. See "Storage stalls" in operations.md.
 
 ## Node Exporter
 
@@ -258,12 +271,11 @@ provisioned through the write-only Kubernetes Secret configuration.
 
 ### Persistence
 
-The supplied Alertmanager custom resource does not define a
-storage volume or PVC.
-
-Alertmanager silence and notification state should therefore be
-treated as non-persistent until explicit storage is configured
-and verified.
+Silences and the notification log live on an iSCSI volume (1Gi,
+`truenas-iscsi`, Retain): `alertmanager-main-db-alertmanager-main-0`. They
+survive restarts and are kept for 120h. The pod runs as `nobody` with
+`fsGroup: 65534`, and the PVC outlives the pod and the Alertmanager
+resource, like Prometheus's.
 
 ## Grafana
 
@@ -371,8 +383,6 @@ The following tests were performed during deployment:
 
 ## Monitoring improvements
 
-- Add explicit Prometheus persistence.
-- Add explicit Alertmanager persistence.
 - Review Prometheus rule coverage and thresholds.
 - Add alert rules for critical storage and CSI failures.
 - Decide whether CrowdSec metrics should be scraped.

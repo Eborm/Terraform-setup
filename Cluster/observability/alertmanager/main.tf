@@ -40,6 +40,21 @@ locals {
   })
 }
 
+locals {
+  # The image runs as nobody. fsGroup lets that user write to the iSCSI
+  # volume; the rest matches the restricted Pod Security level.
+  security_context = {
+    runAsNonRoot        = true
+    runAsUser           = 65534
+    runAsGroup          = 65534
+    fsGroup             = 65534
+    fsGroupChangePolicy = "OnRootMismatch"
+    seccompProfile = {
+      type = "RuntimeDefault"
+    }
+  }
+}
+
 resource "kubernetes_secret_v1" "alertmanager_config" {
   metadata {
     name      = "alertmanager-main"
@@ -81,6 +96,13 @@ resource "helm_release" "alertmanager" {
         replicas     = var.replicas
         retention    = var.retention
         configSecret = kubernetes_secret_v1.alertmanager_config.metadata[0].name
+
+        securityContext = local.security_context
+
+        storage = {
+          storageClassName = var.storage_class_name
+          size             = var.storage_size
+        }
 
         resources = {
           requests = {

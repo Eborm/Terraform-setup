@@ -22,6 +22,24 @@ spec:
 
   enableAdminAPI: false
 
+  # The image runs as nobody (65534). fsGroup makes the iSCSI volume
+  # writable for it.
+  securityContext:
+{{ toYaml .Values.prometheus.securityContext | indent 4 }}
+
+  # TSDB on a block volume. The operator creates the PVC from this template
+  # (prometheus-<name>-db-prometheus-<name>-0) and the StatefulSet keeps it
+  # when the pod, the StatefulSet or this resource is deleted.
+  storage:
+    volumeClaimTemplate:
+      spec:
+        storageClassName: {{ .Values.prometheus.storage.storageClassName | quote }}
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: {{ .Values.prometheus.storage.size | quote }}
+
   # All exporters use the common release label.
   serviceMonitorSelector:
     matchLabels:

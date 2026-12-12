@@ -85,11 +85,12 @@ request `truenas-nfs`.
 | ntfy | ntfy-data | 2 GiB | RWX |
 | CrowdSec | chart-managed data PVC | 1 GiB | RWO |
 | CrowdSec | chart-managed config PVC | 100 MiB | RWO |
+| Prometheus | prometheus-prometheus-db-prometheus-prometheus-0 (iSCSI) | 20 GiB | RWO |
+| Alertmanager | alertmanager-main-db-alertmanager-main-0 (iSCSI) | 1 GiB | RWO |
 
-Prometheus and Alertmanager do not have explicit PVC configuration
-in the supplied Prometheus and Alertmanager custom resources.
-
-Do not assume their TSDB or notification state is persistent.
+Prometheus and Alertmanager get their PVCs from the operator
+(`storage.volumeClaimTemplate`). Their StatefulSets keep the PVCs when
+the pods or the custom resources are deleted.
 
 ## NFS permissions
 

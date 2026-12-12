@@ -4,7 +4,7 @@ prometheus:
   replicas: 1
 
   retention: 7d
-  retentionSize: 8GB
+  retentionSize: 15GB
   scrapeInterval: 30s
   evaluationInterval: 30s
 
@@ -16,3 +16,16 @@ prometheus:
       memory: 2Gi
 
   alertmanagerServiceName: alertmanager-main
+
+  storage:
+    storageClassName: truenas-iscsi
+    size: 20Gi
+
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault

@@ -10,7 +10,19 @@ variable "retention" {
 }
 
 variable "retention_size" {
-  description = "Maximum Prometheus TSDB size"
+  description = "Maximum TSDB size (blocks and WAL) before Prometheus deletes the oldest blocks. Keep it well below storage_size: compaction needs free space."
   type        = string
-  default     = "8GB"
+  default     = "15GB"
+}
+
+variable "storage_class_name" {
+  description = "StorageClass for the TSDB volume. Prometheus needs a block device (iSCSI), not NFS."
+  type        = string
+  default     = "truenas-iscsi"
+}
+
+variable "storage_size" {
+  description = "Size of the TSDB volume. Can be increased later."
+  type        = string
+  default     = "20Gi"
 }

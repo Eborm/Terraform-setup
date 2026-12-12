@@ -4,6 +4,19 @@ alertmanager:
   retention: 120h
   configSecret: alertmanager-main
 
+  storage:
+    storageClassName: truenas-iscsi
+    size: 1Gi
+
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+
   resources:
     requests:
       cpu: 50m

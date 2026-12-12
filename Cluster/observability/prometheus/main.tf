@@ -1,3 +1,18 @@
+locals {
+  # The image runs as nobody. fsGroup lets that user write to the iSCSI
+  # volume; the rest matches the restricted Pod Security level.
+  security_context = {
+    runAsNonRoot        = true
+    runAsUser           = 65534
+    runAsGroup          = 65534
+    fsGroup             = 65534
+    fsGroupChangePolicy = "OnRootMismatch"
+    seccompProfile = {
+      type = "RuntimeDefault"
+    }
+  }
+}
+
 resource "kubernetes_service_account_v1" "prometheus" {
   metadata {
     name      = "prometheus"
@@ -105,6 +120,12 @@ resource "helm_release" "prometheus" {
         alertmanagerServiceName = "alertmanager-main"
         retention               = var.retention
         retentionSize           = var.retention_size
+        securityContext         = local.security_context
+
+        storage = {
+          storageClassName = var.storage_class_name
+          size             = var.storage_size
+        }
       }
     })
   ]
@@ -119,8 +140,8 @@ resource "helm_release" "prometheus" {
 # and network usage. The Operator keeps the kube-system kubelet Service
 # (prometheus-operator-kube-p-kubelet) in sync with the node list.
 #
-# Prometheus has a 2Gi memory limit and keeps its database on node disk, so
-# only a fixed list of metrics is kept:
+# Prometheus has a 2Gi memory limit and a 15GB size cap, so only a fixed list
+# of metrics is kept:
 #   * CPU, memory, disk and OOM metrics only for real containers; series
 #     without a container label are pod and cgroup aggregates.
 #   * cAdvisor reports network metrics only per pod, never per container.

@@ -209,7 +209,8 @@ module "prometheus" {
 
   namespace      = kubernetes_namespace_v1.monitoring.metadata[0].name
   retention      = "7d"
-  retention_size = "8GB"
+  retention_size = "15GB"
+  storage_size   = "20Gi"
 
   depends_on = [
     module.prometheus_operator,
@@ -224,8 +225,9 @@ module "alertmanager" {
 
   namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
 
-  replicas  = 1
-  retention = "120h"
+  replicas     = 1
+  retention    = "120h"
+  storage_size = "1Gi"
 
   ntfy_url = "http://ntfy.ntfy.svc.cluster.local/alerts?template=alertmanager"
 
