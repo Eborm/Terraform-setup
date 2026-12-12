@@ -43,20 +43,10 @@ The dashboard and insecure API are disabled.
 The deployment uses two replicas and topology spread constraints
 to prefer distributing replicas across Kubernetes nodes.
 
-### TrueNAS UI routing
+### TrueNAS UI
 
-Traefik also exposes TrueNAS through an IngressRoute.
-
-Hostname:
-
-`truenas.bramwesel.me`
-
-Backend:
-
-`192.168.68.55:443`
-
-The backend uses HTTPS and a ServersTransport with the supplied
-TrueNAS CA certificate.
+TrueNAS is not routed through Traefik and has no public hostname.
+Its UI is reached on the LAN only, at `https://192.168.68.55`.
 
 ## ntfy
 
@@ -182,8 +172,11 @@ A typical application exposed through Traefik requires:
 3. A ClusterIP Service.
 4. An Ingress or IngressRoute.
 5. A hostname covered by the wildcard certificate.
-6. Appropriate container security context.
-7. A PVC when the application needs persistent data.
+6. A proxied Cloudflare DNS record for that hostname: a CNAME to
+   `bramwesel.me` with the orange cloud on (see [DNS](networking.md#dns)).
+   Tailnet-only apps need no record.
+7. Appropriate container security context.
+8. A PVC when the application needs persistent data.
 
 The global Traefik HTTPS middleware chain is applied through
 the entrypoint.
@@ -193,7 +186,6 @@ the application needs additional protection or an exception.
 
 ## DNS records
 
-The supplied Terraform does not create Cloudflare DNS records.
-
-Create or maintain the required DNS records separately, pointing
-the service hostnames through the intended Cloudflare/origin path.
+Terraform does not create Cloudflare DNS records. Each public app
+has its own proxied CNAME to `bramwesel.me`; there is no wildcard
+record. See [DNS](networking.md#dns) for the list and the rules.

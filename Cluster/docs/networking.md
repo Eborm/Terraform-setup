@@ -170,22 +170,41 @@ The requested names are:
 - `bramwesel.me`
 - `*.bramwesel.me`
 
-### TrueNAS routing
-
-Traefik also creates a Service and Endpoints resource for the
-external TrueNAS host.
-
-The backend uses HTTPS on port 443.
-
-A ServersTransport named `truenas` supplies the TrueNAS CA bundle
-and the expected server name.
-
 ## DNS
 
-The Cloudflare API token is used by cert-manager for DNS-01
-validation.
+The `bramwesel.me` zone is on Cloudflare. Terraform does not create
+its DNS records; they are managed by hand in the Cloudflare dashboard.
 
-The supplied Terraform does not create Cloudflare DNS records.
-DNS records for application hostnames must be managed separately.
+There is no wildcard record. Each public app has its own CNAME to the
+apex `bramwesel.me`, with the proxy on (orange cloud):
+
+| Hostname | App |
+|---|---|
+| `grafana.bramwesel.me` | Grafana |
+| `immich.bramwesel.me` | Immich |
+| `navidrome.bramwesel.me` | Navidrome |
+| `ntfy.bramwesel.me` | ntfy |
+| `downtify.bramwesel.me` | Downtify |
+
+Adding a public app therefore needs a DNS step: add a proxied CNAME for
+its hostname to `bramwesel.me`. Never make it DNS-only (grey cloud).
+Traefik's `cloudflare-only` allow-list answers 403 to any request that
+does not come through Cloudflare, so a DNS-only record breaks the app.
+
+Tailnet-only apps (n8n, CouchDB, Infisical) are reached through
+Tailscale on `tail1e7df1.ts.net` and need no record in this zone.
+
+The test app uses `whoami.bramwesel.me`. If it is ever enabled
+(`enable_test_app`), it needs a proxied CNAME like the others.
+
+### Certificates
+
+cert-manager uses the Cloudflare API token for DNS-01 validation. It
+creates and removes the `_acme-challenge.bramwesel.me` TXT record
+itself and needs no other records. The certificate covers
+`bramwesel.me` and `*.bramwesel.me`, so a new hostname needs no
+certificate change, and removing the wildcard DNS record did not affect
+it. The zone has no CAA record; if one is added, it must allow
+`letsencrypt.org`.
 
 
