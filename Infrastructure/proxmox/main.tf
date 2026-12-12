@@ -30,20 +30,20 @@ locals {
     "wn-01" = {
       target_node = "clanker-01"
       cores       = 4
-      memory      = 14336
+      memory      = 12288
     },
     "wn-02" = {
       cores       = 4
       target_node = "clanker-01"
-      memory      = 14336
+      memory      = 12288
     },
     "wn-03" = {
-      cores       = 2
+      cores       = 3
       target_node = "clanker-02",
       memory      = 12288
     },
     "wn-04" = {
-      cores       = 2
+      cores       = 3
       target_node = "clanker-02",
       memory      = 12288
     },
