@@ -425,7 +425,8 @@ resource "kubernetes_deployment_v1" "immich_valkey" {
               command = ["valkey-cli", "ping"]
             }
 
-            period_seconds = 10
+            period_seconds  = 10
+            timeout_seconds = 5
           }
 
           liveness_probe {
@@ -433,7 +434,8 @@ resource "kubernetes_deployment_v1" "immich_valkey" {
               command = ["valkey-cli", "ping"]
             }
 
-            period_seconds = 20
+            period_seconds  = 20
+            timeout_seconds = 5
           }
 
           volume_mount {
@@ -607,7 +609,8 @@ resource "kubernetes_deployment_v1" "immich_server" {
               port = 2283
             }
 
-            period_seconds = 10
+            period_seconds  = 10
+            timeout_seconds = 5
           }
 
           liveness_probe {
@@ -616,7 +619,8 @@ resource "kubernetes_deployment_v1" "immich_server" {
               port = 2283
             }
 
-            period_seconds = 20
+            period_seconds  = 20
+            timeout_seconds = 5
           }
 
           volume_mount {

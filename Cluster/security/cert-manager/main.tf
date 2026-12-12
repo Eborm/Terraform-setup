@@ -23,6 +23,18 @@ resource "helm_release" "cert_manager" {
       crds = {
         enabled = true
       }
+
+      # Webhook probe timeouts: 5s instead of the chart's 1s. Readiness runs
+      # every 5s, so the timeout equals the period.
+      webhook = {
+        livenessProbe = {
+          timeoutSeconds = 5
+        }
+
+        readinessProbe = {
+          timeoutSeconds = 5
+        }
+      }
     })
   ]
 

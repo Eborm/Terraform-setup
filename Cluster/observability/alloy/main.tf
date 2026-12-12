@@ -22,6 +22,9 @@ resource "helm_release" "alloy" {
 
         enableReporting = false
         storagePath     = "/tmp/alloy"
+
+        # Readiness probe timeout (chart default 1s).
+        timeoutSeconds = 5
       }
 
       controller = {

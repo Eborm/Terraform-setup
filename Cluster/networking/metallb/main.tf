@@ -31,7 +31,26 @@ resource "helm_release" "metallb" {
         enabled = false
       }
 
+      # Probe timeouts: 5s instead of the chart's 1s.
+      controller = {
+        livenessProbe = {
+          timeoutSeconds = 5
+        }
+
+        readinessProbe = {
+          timeoutSeconds = 5
+        }
+      }
+
       speaker = {
+        livenessProbe = {
+          timeoutSeconds = 5
+        }
+
+        readinessProbe = {
+          timeoutSeconds = 5
+        }
+
         frr = {
           enabled = false
         }

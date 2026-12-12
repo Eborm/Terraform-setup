@@ -141,6 +141,12 @@ resource "helm_release" "grafana" {
         }
       }
 
+      # Readiness timed out at the chart's 1s default while Grafana waited on
+      # SQLite over NFS (2026-12-12). Liveness keeps the chart's 30s.
+      readinessProbe = {
+        timeoutSeconds = 5
+      }
+
       resources = {
         requests = {
           cpu    = "100m"

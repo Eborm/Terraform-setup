@@ -36,6 +36,15 @@ resource "helm_release" "node_exporter" {
         }
       }
 
+      # Probe timeouts: 5s instead of the chart's 1s.
+      livenessProbe = {
+        timeoutSeconds = 5
+      }
+
+      readinessProbe = {
+        timeoutSeconds = 5
+      }
+
       resources = {
         requests = {
           cpu    = "25m"

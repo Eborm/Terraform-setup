@@ -65,8 +65,28 @@ resource "helm_release" "loki" {
         enabled = false
       }
 
+      # Probe timeouts: 5s instead of the chart's 1s for Loki and its rules
+      # sidecar. Periods and thresholds stay as the chart sets them.
+      sidecar = {
+        readinessProbe = {
+          timeoutSeconds = 5
+        }
+
+        livenessProbe = {
+          timeoutSeconds = 5
+        }
+      }
+
       loki = {
         auth_enabled = false
+
+        readinessProbe = {
+          timeoutSeconds = 5
+        }
+
+        livenessProbe = {
+          timeoutSeconds = 5
+        }
 
         commonConfig = {
           replication_factor = 1

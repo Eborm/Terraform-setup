@@ -175,6 +175,7 @@ resource "kubernetes_deployment_v1" "ntfy" {
             }
 
             period_seconds    = 5
+            timeout_seconds   = 5
             failure_threshold = 30
           }
 

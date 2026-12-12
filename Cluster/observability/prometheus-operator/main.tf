@@ -26,6 +26,15 @@ resource "helm_release" "prometheus_operator" {
         serviceMonitor = {
           enabled = false
         }
+
+        # Probe timeouts: 5s instead of the chart's 1s.
+        livenessProbe = {
+          timeoutSeconds = 5
+        }
+
+        readinessProbe = {
+          timeoutSeconds = 5
+        }
       }
 
       # Do not install the other components through this release.
