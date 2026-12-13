@@ -174,6 +174,51 @@ Stop the port-forward with Ctrl+C when finished.
 curl -fsS https://ntfy.bramwesel.me/v1/health
 ```
 
+## Maintenance window checklist
+
+For planned work that takes sites or monitoring down (host upgrades, a
+TrueNAS shutdown). Without these steps every probed site sends a
+critical SiteDown alert (ntfy and email), and healthchecks.io reports
+the cluster as down once Prometheus or Alertmanager stops.
+
+At the start, before anything is scaled down or drained:
+
+1. Silence SiteDown (and AllSitesForbidden, which fires once CrowdSec
+   LAPI has been down for about 5 minutes) for the expected duration plus
+   a margin:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n monitoring exec alertmanager-main-0 -c alertmanager -- \
+     amtool silence add 'alertname=~"SiteDown|AllSitesForbidden"' \
+     --duration=3h --comment="Maintenance window" --alertmanager.url=http://localhost:9093
+   ```
+
+   Note the silence ID it prints.
+2. Pause the Watchdog check in healthchecks.io (check page, Pause).
+   By default a ping un-pauses the check, and Watchdog pings arrive every
+   one to two minutes while Alertmanager runs. So pause it once
+   Alertmanager has stopped (in a TrueNAS window: right after the
+   monitoring scale-down), or check the "ignore pings while paused" option
+   on the check if your healthchecks.io account offers it. In a window that
+   only moves Alertmanager to another node, the pings continue and no
+   pause is needed.
+
+Then do the window's own steps.
+
+At the end, after everything is scaled up and the post-checks pass:
+
+1. Check that the probes are back (`probe_success` 1 for all five
+   sites in Prometheus), then expire the silence:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n monitoring exec alertmanager-main-0 -c alertmanager -- \
+     amtool silence expire <silence-id> --alertmanager.url=http://localhost:9093
+   ```
+
+2. Check that the healthchecks.io check is up again. The first
+   Watchdog ping after Alertmanager is back un-pauses it; if it still
+   shows paused after a few minutes, resume it by hand.
+
 ## CoreDNS replica placement
 
 CoreDNS is deployed by Talos, not Terraform. Its anti-affinity is only

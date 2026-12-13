@@ -12,7 +12,9 @@ The monitoring stack consists of:
 - Grafana.
 - Terraform-managed Prometheus rules.
 - Terraform-managed Grafana dashboards.
-- ntfy notification delivery.
+- Blackbox exporter uptime probes for the public sites.
+- ntfy notification delivery, plus email for critical alerts.
+- A Watchdog alert sent to healthchecks.io (dead man's switch).
 
 Prometheus and Alertmanager are separate resources managed through
 Prometheus Operator custom resources.
@@ -89,7 +91,7 @@ Prometheus discovers ServiceMonitors with:
 
 `release=prometheus-operator`
 
-It also discovers PodMonitors with:
+It also discovers PodMonitors and Probes with:
 
 `release=prometheus-operator`
 
@@ -211,6 +213,47 @@ These are the rules currently present in the supplied
 Further production rules can be added after reviewing these
 existing expressions and their behavior.
 
+## Uptime monitoring
+
+Module: `observability/uptime`. Namespace: `blackbox-exporter`.
+
+The blackbox exporter (chart `prometheus-blackbox-exporter` 12.1.1)
+requests each public site every 60 seconds through its public URL, so
+the check takes the real user path: DNS, Cloudflare, the router, MetalLB,
+Traefik and its middlewares.
+
+| Probe (`target` label) | URL |
+|---|---|
+| grafana | `https://grafana.bramwesel.me/` |
+| immich | `https://immich.bramwesel.me/` |
+| navidrome | `https://navidrome.bramwesel.me/` |
+| ntfy | `https://ntfy.bramwesel.me/` |
+| downtify | `https://downtify.bramwesel.me/` |
+
+- Module `http_2xx`: HTTPS required, redirects followed (Grafana and
+  Navidrome redirect to their login page), the final answer must be 2xx,
+  10 second timeout.
+- User-Agent `homelab-uptime-probe`, so the probes are easy to find in
+  Traefik's access log.
+- The chart creates one Probe per site (`blackbox-exporter-<site>`); their
+  job label is `probe/blackbox-exporter/blackbox-exporter-<site>`.
+- Network policy: default deny, DNS, ingress on 9115 from Prometheus only,
+  egress to the internet on 443 (private ranges excluded).
+
+Rules (PrometheusRule `blackbox-exporter`):
+
+| Alert | Condition | Duration | Severity |
+|---|---|---:|---|
+| SiteDown | `probe_success == 0`: no 2xx after redirects, or no answer | 2m | critical |
+| AllSitesForbidden | every probed site answers 403 (the CrowdSec bouncer blocking all traffic, or the home address banned) | 2m | critical |
+| Watchdog | always firing (`vector(1)`) | none | none |
+
+Two minutes rides out a Traefik restart (10 to 20 seconds of 521).
+While AllSitesForbidden fires, Alertmanager inhibits SiteDown.
+
+Check the probes in Prometheus with `probe_success` and
+`probe_http_status_code`.
+
 ## Alertmanager
 
 Namespace: `monitoring`
@@ -245,19 +288,50 @@ The Secret contains:
 
 `alertmanager.yaml`
 
-The active default receiver is:
+Receivers:
 
-`ntfy`
+| Receiver | Destination | Gets |
+|---|---|---|
+| `ntfy` | `http://ntfy.ntfy.svc.cluster.local/alerts?template=alertmanager` (in-cluster) | every alert except Watchdog (default) |
+| `email` | Gmail SMTP (`smtp.gmail.com:587`, STARTTLS, app password) | `severity="critical"`, in addition to ntfy |
+| `healthchecks` | healthchecks.io ping URL | Watchdog only |
+| `null` | nothing | Watchdog when no ping URL is set |
 
-The receiver posts webhooks to:
+The ntfy webhook authenticates with a Bearer token belonging to the
+dedicated ntfy Alertmanager user.
 
-`https://ntfy.bramwesel.me/alerts?template=alertmanager`
+Routes, in order:
 
-Authentication uses a Bearer token belonging to the dedicated
-ntfy Alertmanager user.
+1. `alertname="Watchdog"` to `healthchecks` (group wait 0s, group and
+   repeat interval 1m). It never reaches ntfy or email.
+2. `severity="critical"` to `email`, with `continue: true`.
+3. `KubernetesContainerRestartingFrequently` to `ntfy`, grouped per pod.
+4. A catch-all route to `ntfy`. It is needed: once a route has matched
+   (the email route), Alertmanager no longer falls back to the default
+   receiver.
 
-The token is held in a sensitive Terraform variable and
-provisioned through the write-only Kubernetes Secret configuration.
+Inhibit rule: `AllSitesForbidden` mutes `SiteDown`.
+
+Why email: Alertmanager reaches ntfy inside the cluster, but the phone
+subscribes through `ntfy.bramwesel.me`, so through Traefik. During the
+outage of 2026-12-12 Traefik dropped every route and no alert could reach
+the phone. Email goes out through Gmail and does not depend on our
+ingress.
+
+The ntfy token, the email addresses, the SMTP app password and the
+healthchecks.io ping URL are sensitive Terraform variables
+(`ntfy_alertmanager_token`, `alert_email_to`, `alert_email_from`,
+`alertmanager_smtp_password`, `healthchecks_ping_url`) and reach the
+cluster only through the write-only Secret. The email receiver and the
+dead man's switch are created only when their values are set.
+
+### Dead man's switch
+
+The Watchdog alert always fires. Alertmanager sends it about every one
+to two minutes to a healthchecks.io check (period 5 minutes, grace 5
+minutes). When the pings stop (cluster, power, internet, Prometheus or
+Alertmanager down), healthchecks.io notifies on its own, independent of
+the cluster. Pause the check during planned maintenance windows.
 
 ### Notification grouping
 
@@ -359,7 +433,10 @@ ConfigMaps for changes.
 
 ntfy runs in the `ntfy` namespace.
 
-It receives Alertmanager notifications on the `alerts` topic.
+It receives Alertmanager notifications on the `alerts` topic, from
+Alertmanager inside the cluster. The phone app subscribes through the
+public URL `https://ntfy.bramwesel.me`, so it depends on Traefik and
+Cloudflare; critical alerts therefore also go by email.
 
 The built-in ntfy Alertmanager template formats the webhook payload.
 
@@ -380,6 +457,15 @@ The following tests were performed during deployment:
 6. A synthetic resolved alert was submitted repeatedly.
 7. The resolved notification arrived in ntfy.
 8. ntfy authentication and topic permissions passed their tests.
+
+On 2026-12-13, after adding the uptime probes and the new receivers:
+
+1. Alertmanager loaded the receivers `email`, `healthchecks`, `ntfy` and
+   `null`; `amtool check-config` passed.
+2. All five probes reported `probe_success` 1 (HTTP 200).
+3. Watchdog fired and Alertmanager delivered it to healthchecks.io.
+4. A manual `TestCriticalAlert` (severity critical, fired with amtool)
+   reached both email and ntfy, and was then resolved.
 
 ## Monitoring improvements
 

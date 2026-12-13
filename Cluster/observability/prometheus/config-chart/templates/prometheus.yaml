@@ -51,6 +51,12 @@ spec:
       release: prometheus-operator
   podMonitorNamespaceSelector: {}
 
+  # Blackbox uptime probes (observability/uptime).
+  probeSelector:
+    matchLabels:
+      release: prometheus-operator
+  probeNamespaceSelector: {}
+
   # Our separate prometheus-rules module will use this label.
   ruleSelector:
     matchLabels:

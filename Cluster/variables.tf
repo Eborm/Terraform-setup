@@ -91,6 +91,34 @@ variable "ntfy_alertmanager_token" {
   sensitive   = true
 }
 
+variable "alert_email_to" {
+  description = "Address that receives critical alerts by email. Leave unset to disable alert email."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "alert_email_from" {
+  description = "Sender address and SMTP login for alert email (the Gmail account with the app password)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "alertmanager_smtp_password" {
+  description = "SMTP password for alert email (a Gmail app password)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "healthchecks_ping_url" {
+  description = "healthchecks.io ping URL that receives the Watchdog alert (dead man's switch). Leave unset to disable."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
 variable "navidrome_data_path" {
   description = "Path to the Navidrome data directory."
   type        = string

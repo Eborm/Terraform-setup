@@ -220,6 +220,35 @@ module "netpol_couchdb" {
   allow_same_namespace_egress = false
 }
 
+module "netpol_blackbox_exporter" {
+  source    = "./security/app-network-policy"
+  namespace = kubernetes_namespace_v1.blackbox_exporter.metadata[0].name
+
+  # Only Prometheus calls the exporter's /probe endpoint.
+  ingress = [
+    {
+      name            = "blackbox-from-prometheus"
+      port            = 9115
+      pod_labels      = { "app.kubernetes.io/name" = "prometheus-blackbox-exporter" }
+      from_namespace  = local.monitoring_namespace
+      from_pod_labels = local.monitoring_pods.prometheus
+    },
+  ]
+
+  # The probes go out to the sites' public (Cloudflare) addresses on 443,
+  # the real user path. The LAN stays unreachable.
+  internet_egress = [
+    {
+      name       = "blackbox-exporter"
+      pod_labels = { "app.kubernetes.io/name" = "prometheus-blackbox-exporter" }
+    },
+  ]
+
+  allow_same_namespace_egress = false
+
+  depends_on = [module.uptime]
+}
+
 # ---------------------------------------------------------------------------
 # crowdsec: only the Traefik bouncer and CrowdSec itself may connect
 # ---------------------------------------------------------------------------

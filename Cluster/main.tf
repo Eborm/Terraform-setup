@@ -60,6 +60,19 @@ resource "kubernetes_namespace_v1" "kube_state_metrics" {
   }
 }
 
+resource "kubernetes_namespace_v1" "blackbox_exporter" {
+  metadata {
+    name = "blackbox-exporter"
+
+    # The exporter runs as non-root with all capabilities dropped.
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "restricted"
+      "pod-security.kubernetes.io/audit"   = "restricted"
+      "pod-security.kubernetes.io/warn"    = "restricted"
+    }
+  }
+}
+
 provider "kubernetes" {
   host = local.kubeconfig.clusters[0].cluster.server
 
@@ -234,6 +247,13 @@ module "alertmanager" {
 
   ntfy_alertmanager_token = var.ntfy_alertmanager_token
 
+  # Critical alerts by email and the Watchdog dead man's switch. Each stays
+  # off until its values are set in secrets.auto.tfvars.
+  alert_email_to        = var.alert_email_to
+  alert_email_from      = var.alert_email_from
+  smtp_password         = var.alertmanager_smtp_password
+  healthchecks_ping_url = var.healthchecks_ping_url
+
   depends_on = [
     module.prometheus_operator,
     module.ntfy
@@ -244,6 +264,29 @@ module "prometheus_rules" {
   source = "./observability/prometheus-rules"
 
   namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+
+  depends_on = [
+    module.prometheus_operator,
+    module.prometheus,
+    module.alertmanager
+  ]
+}
+
+# Uptime checks of the public sites through Cloudflare, and the Watchdog
+# alert for the dead man's switch.
+module "uptime" {
+  source = "./observability/uptime"
+
+  namespace     = kubernetes_namespace_v1.blackbox_exporter.metadata[0].name
+  chart_version = "12.1.1"
+
+  sites = {
+    grafana   = "https://grafana.bramwesel.me/"
+    immich    = "https://immich.bramwesel.me/"
+    navidrome = "https://navidrome.bramwesel.me/"
+    ntfy      = "https://ntfy.bramwesel.me/"
+    downtify  = "https://downtify.bramwesel.me/"
+  }
 
   depends_on = [
     module.prometheus_operator,

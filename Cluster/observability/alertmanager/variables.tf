@@ -37,3 +37,36 @@ variable "ntfy_alertmanager_token" {
   type        = string
   sensitive   = true
 }
+variable "alert_email_to" {
+  description = "Address that receives critical alerts by email. null disables the email receiver."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "alert_email_from" {
+  description = "Sender address and SMTP login for alert email (for Gmail, the account that owns the app password)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "smtp_smarthost" {
+  description = "SMTP server and port for alert email (STARTTLS)."
+  type        = string
+  default     = "smtp.gmail.com:587"
+}
+
+variable "smtp_password" {
+  description = "SMTP password for alert email (for Gmail, an app password)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "healthchecks_ping_url" {
+  description = "healthchecks.io ping URL for the Watchdog dead man's switch. null drops Watchdog."
+  type        = string
+  default     = null
+  sensitive   = true
+}
