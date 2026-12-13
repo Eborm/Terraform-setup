@@ -177,6 +177,12 @@ resource "helm_release" "truenas_csi" {
 
           volumeBindingMode = "Immediate"
 
+          # Online discard: ext4 sends UNMAP when files are deleted, so freed
+          # blocks return to the pool (sparse zvols only).
+          mountOptions = [
+            "discard"
+          ]
+
           parameters = {
             protocol = "iscsi"
 
@@ -189,6 +195,9 @@ resource "helm_release" "truenas_csi" {
             sync = "STANDARD"
 
             volblocksize = "16K"
+
+            # Thin-provision new zvols (no refreservation).
+            sparse = "true"
 
             "iscsi.blocksize"  = "4096"
             "iscsi.chapUser"   = var.iscsi_chap_user

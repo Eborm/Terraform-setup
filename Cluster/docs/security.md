@@ -174,6 +174,11 @@ The engine mode is supplied through the Traefik module variable
 
 The current root configuration sets it to `On`.
 
+Coraza logs the Cloudflare edge address as the client (`client "172.71…"`),
+not the real visitor. To find the real attacker, look up the request in
+Traefik's access log (`ClientHost`) or in CrowdSec (`cscli alerts list`),
+which both use the address Cloudflare forwards.
+
 ### Per-router attachment
 
 Coraza is attached per router, not on the `websecure` entrypoint.

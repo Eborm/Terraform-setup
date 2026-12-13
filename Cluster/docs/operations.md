@@ -312,6 +312,11 @@ been on a persistent iSCSI volume since then.
   .177) and replace the local `talosconfig`. Leave both alone until every
   node has a DHCP reservation. Then review and apply that plan by itself.
   Until then, apply Infrastructure changes with `-target=module.proxmox`.
+- **Log the forwarding headers in Traefik's access log.** Add
+  `CF-Connecting-IP = "keep"` and `X-Forwarded-For = "keep"` to
+  `accessLog.fields.headers.names` in `services/traefik/main.tf`. The change
+  restarts Traefik, so bundle it with the next planned Traefik restart
+  (AppSec phase A), not on its own.
 
 ## Release and configuration changes
 

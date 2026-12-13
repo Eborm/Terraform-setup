@@ -78,6 +78,52 @@ The driver creates a StorageClass named `truenas-nfs`.
 The StorageClass is not the default class. PVCs must explicitly
 request `truenas-nfs`.
 
+### truenas-iscsi (thin zvols)
+
+The `truenas-iscsi` class creates a ZVOL per volume under
+`Storage/k8s/iscsi`. Each ZVOL is shared over iSCSI and formatted ext4.
+
+| Setting | Value |
+|---|---|
+| Reclaim policy | Retain |
+| Volume expansion | Enabled |
+| Binding mode | Immediate |
+| Mount option | discard |
+| Compression | LZ4 |
+| Sync | STANDARD |
+| volblocksize | 16K |
+| Sparse (thin) | true |
+
+- **Thin zvols.** `sparse = "true"` creates zvols without a
+  refreservation, so a volume only uses the pool space it has written. The
+  driver keeps a thin zvol thin when it is expanded; it only raises the
+  refreservation of zvols that already have one.
+- **Discard.** ext4 is mounted with `discard`, so deleting files sends
+  UNMAP to TrueNAS and the freed blocks return to the pool. The TrueNAS
+  target advertises UNMAP (`provisioning_mode` is `unmap` on the nodes). On
+  a thick zvol the freed space stays reserved, and blocks that a ZFS
+  snapshot still references are not freed.
+- **Existing volumes.** The five iSCSI zvols that existed before
+  2026-12-13 (CouchDB, n8n, immich-postgres, Prometheus, Alertmanager) were
+  created thick. Their `refreservation` was set to `none` by hand on
+  2026-12-13, so they are thin now. A PV copies its mount options when it
+  is created, so these PVs still mount without `discard` until
+  `spec.mountOptions: [discard]` is patched in and the workload is
+  restarted. Space they freed before that needs a one-time `fstrim`.
+- **Overcommit risk.** Thin zvols can promise more space than the pool
+  has. If the `Storage` pool fills up, writes to a zvol fail, and ext4
+  remounts the volume read-only: the same failure as on 2026-12-10. The
+  pool also holds the NFS shares. An NFS PV's capacity is only declared:
+  without a quota it reserves nothing in the pool, and its real usage can
+  be far lower (the Immich PV declares 1 TiB but uses about 44 GiB). Watch
+  pool usage: set up TrueNAS email alerts for pool usage.
+- **Changing parameters.** Kubernetes does not allow changes to a
+  StorageClass's `parameters`, so a Helm upgrade that changes them fails.
+  Delete the class (`kubectl delete storageclass truenas-iscsi`) and apply
+  right away. Existing PVs and PVCs are not affected, but no iSCSI volume
+  can be created or expanded while the class is missing. `mountOptions`
+  can be changed in place but only apply to new PVs.
+
 ## Current application volumes
 
 | Application | PVC | Capacity | Access mode |
