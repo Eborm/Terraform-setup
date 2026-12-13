@@ -150,6 +150,48 @@ PodMonitor creation are disabled in the supplied values.
 Prometheus therefore does not automatically discover those
 metrics through these resources.
 
+## Traefik plugin loading
+
+Traefik loads the CrowdSec bouncer and Coraza as local plugins, so it
+never contacts plugins.traefik.io when it starts. Before 2026-12-13 it
+downloaded them at every start; after the power outage of 2026-12-12 the
+internet was not up yet, the download failed, Traefik disabled all
+plugins and every public route returned 404 for over three hours.
+
+| Plugin name | Module | Version |
+|---|---|---|
+| `bouncer` | `github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin` | v1.4.5 |
+| `coraza` | `github.com/jcchavezs/coraza-http-wasm-traefik` | v0.3.0 |
+
+How it works:
+
+- `local.traefik_plugins` in `services/traefik/main.tf` pins each plugin's
+  module, version and the sha256 of its archive.
+- The `fetch-plugins` init container (`services/traefik/fetch-plugins.sh`,
+  on the Traefik image) downloads each archive from
+  `https://plugins.traefik.io/public/download/<module>/<version>`, checks the
+  sha256 and unpacks it into the `plugins-local` emptyDir. Traefik mounts
+  each plugin at `/plugins-local/src/<module>`.
+- An emptyDir survives a node reboot. A restarted pod finds the archive,
+  verifies its hash and starts without network access.
+- A new pod needs the internet once. Until the download works it retries
+  every 15 seconds and stays not Ready; during a rollout the old pods keep
+  serving (`maxUnavailable` 0, and Helm rolls back after 600 s).
+- `experimental.abortOnPluginFailure` is on: if a plugin fails to load,
+  Traefik exits instead of running with the plugin routes dropped.
+- The Middlewares keep using the plugin names `bouncer` and `coraza`.
+
+To update a plugin, read its release notes, then get the new hash:
+
+```bash
+curl -sL https://plugins.traefik.io/public/download/<module>/<version> | sha256sum
+```
+
+Change `version` and `sha256` together in `local.traefik_plugins`, plan
+and apply. This restarts Traefik once. When the Traefik chart is upgraded,
+set `local.traefik_image` to the chart's new appVersion, so the init
+container uses an image that is already on the node.
+
 ## Coraza WAF
 
 Traefik loads the Coraza plugin:
@@ -177,7 +219,9 @@ The current root configuration sets it to `On`.
 Coraza logs the Cloudflare edge address as the client (`client "172.71…"`),
 not the real visitor. To find the real attacker, look up the request in
 Traefik's access log (`ClientHost`) or in CrowdSec (`cscli alerts list`),
-which both use the address Cloudflare forwards.
+which both use the address Cloudflare forwards. The access log also keeps
+the forwarding headers as `request_Cf-Connecting-Ip` and
+`request_X-Forwarded-For`.
 
 ### Per-router attachment
 

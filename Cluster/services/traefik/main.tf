@@ -27,6 +27,30 @@ locals {
     "2a06:98c0::/29",
     "2c0f:f248::/32",
   ]
+
+  # Traefik plugins, loaded as local plugins so Traefik itself never
+  # contacts plugins.traefik.io. The map keys are the plugin names the
+  # Middlewares use (spec.plugin.bouncer, spec.plugin.coraza). sha256 is the
+  # hash of the archive at
+  # https://plugins.traefik.io/public/download/<module>/<version>.
+  # To update a plugin, change version and sha256 together.
+  traefik_plugins = {
+    bouncer = {
+      module  = "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
+      version = "v1.4.5"
+      sha256  = "bc1fafcc130ab92baa79b8137a8ffd282860fedc6f0e61052b16fd2d3a079e5e"
+    }
+    coraza = {
+      module  = "github.com/jcchavezs/coraza-http-wasm-traefik"
+      version = "v0.3.0"
+      sha256  = "b96680b46e61287faae243e360db5de34e4f315e2a8ee105fedddc176e79b1e7"
+    }
+  }
+
+  # The init container uses the Traefik image (it has wget, unzip and
+  # sha256sum), so no extra image is pulled. Keep it equal to the chart's
+  # appVersion so the image is already on the node.
+  traefik_image = "docker.io/traefik:v3.7.13"
 }
 
 resource "kubernetes_namespace_v1" "traefik" {
@@ -83,8 +107,47 @@ resource "helm_release" "traefik" {
 
         additionalVolumes = [
           {
-            name     = "plugins-storage"
+            name     = "plugins-local"
             emptyDir = {}
+          }
+        ]
+
+        initContainers = [
+          {
+            name            = "fetch-plugins"
+            image           = local.traefik_image
+            imagePullPolicy = "IfNotPresent"
+            # fetch-plugins.sh downloads, verifies and unpacks each plugin; see
+            # the script for how the cache works after a node reboot.
+            command = ["sh", "-c", file("${path.module}/fetch-plugins.sh"), "fetch-plugins.sh"]
+            args = flatten([
+              for name, p in local.traefik_plugins : [name, p.module, p.version, p.sha256]
+            ])
+
+            volumeMounts = [
+              {
+                name      = "plugins-local"
+                mountPath = "/plugins-local"
+              }
+            ]
+
+            resources = {
+              requests = {
+                cpu    = "10m"
+                memory = "32Mi"
+              }
+              limits = {
+                memory = "128Mi"
+              }
+            }
+
+            securityContext = {
+              allowPrivilegeEscalation = false
+              readOnlyRootFilesystem   = true
+              capabilities = {
+                drop = ["ALL"]
+              }
+            }
           }
         ]
       }
@@ -136,24 +199,32 @@ resource "helm_release" "traefik" {
           headers = {
             defaultMode = "drop"
 
+            # CF-Connecting-IP and X-Forwarded-For show the visitor address
+            # Cloudflare forwarded (Coraza logs only the Cloudflare edge).
             names = {
-              User-Agent   = "keep"
-              Content-Type = "keep"
+              User-Agent       = "keep"
+              Content-Type     = "keep"
+              CF-Connecting-IP = "keep"
+              X-Forwarded-For  = "keep"
             }
           }
         }
       }
 
-      # Load the CrowdSec bouncer plugin.
+      # Load the CrowdSec bouncer and Coraza plugins from the plugins-local
+      # volume (filled by the fetch-plugins init container), not from
+      # plugins.traefik.io. If a plugin fails to load, Traefik exits instead
+      # of running with every plugin route dropped (all 404).
       experimental = {
-        plugins = {
-          bouncer = {
-            moduleName = "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
-            version    = "v1.4.5"
-          }
-          coraza = {
-            moduleName = "github.com/jcchavezs/coraza-http-wasm-traefik"
-            version    = "v0.3.0"
+        abortOnPluginFailure = true
+
+        localPlugins = {
+          for name, p in local.traefik_plugins : name => {
+            moduleName = p.module
+            mountPath  = "/plugins-local/src/${p.module}"
+            type       = "localPath"
+            volumeName = "plugins-local"
+            subPath    = name
           }
         }
       }
