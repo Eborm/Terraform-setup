@@ -150,11 +150,11 @@ resource "helm_release" "grafana" {
       resources = {
         requests = {
           cpu    = "100m"
-          memory = "256Mi"
+          memory = "384Mi"
         }
 
         limits = {
-          memory = "512Mi"
+          memory = "1Gi"
         }
       }
     })
