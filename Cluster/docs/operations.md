@@ -181,6 +181,15 @@ TrueNAS shutdown). Without these steps every probed site sends a
 critical SiteDown alert (ntfy and email), and healthchecks.io reports
 the cluster as down once Prometheus or Alertmanager stops.
 
+It also applies to planned network or router maintenance (internet
+connection, router, Cloudflare): the probes go out through the internet,
+so every site counts as down, and email and healthchecks.io pings cannot
+leave the cluster until the link is back. Silence SiteDown as below.
+Pause the healthchecks.io check too if the work may last longer than
+about 10 minutes (its period plus grace); Alertmanager keeps running,
+so pause it right before the link goes down and resume it by hand
+afterwards.
+
 At the start, before anything is scaled down or drained:
 
 1. Silence SiteDown (and AllSitesForbidden, which fires once CrowdSec
@@ -338,6 +347,8 @@ the host's memory.
 | 2026-12-10 15:11–16:07 | iSCSI errors from 15:11; both iSCSI volumes went read-only; NFS stalled on four workers from 15:59 until about 16:07 | The iSCSI sessions gave up at 15:58:51 (n8n-data on talos-odh-c30) and 15:59:15 (immich-postgres-iscsi on talos-kv9-n0r), and ext4 remounted both read-only. Immich's Postgres then failed every new connection; n8n failed silently. NFS on talos-odh-c30 stayed hung until 17:30. The truenas-csi controller had 303 restarts in total, almost all from 2026-12-08. |
 | 2026-12-10 17:27–17:30 | clanker-03 rebooted after a lockup | TrueNAS and cp-03 were down; cp-03 booted at 17:28:49 and etcd rejoined healthy. The hung NFS mounts recovered at 17:30. |
 | 2026-12-12 ~17:00–17:04 | Power outage: all three Proxmox hosts lost power | Not caused by that day's Proxmox upgrades. The nodes booted at 17:02–17:04 (cp-03 last, at 17:04:37). etcd, the VIP, Cilium, all iSCSI and NFS volumes and TrueNAS came back without errors. Two things did not recover by themselves. First, Traefik started at 17:04, before the internet link was up, so it could not download its plugins (bouncer, coraza) and disabled them. Every router that uses a plugin middleware was then dropped, so all public sites answered 404 (failing closed, not open). Second, the CrowdSec agent pods survived the reboot under the same names, and their init container failed with "user already exist" because the machines were still registered in LAPI. Fixed at 20:20: a rollout restart of Traefik (the plugins loaded and the sites answered again), then deleting the four agent pods so the DaemonSet recreated them under new names. |
+| 2026-12-14 12:18–12:28 | Grafana unreachable: requests timed out, then 503; SiteDown fired for grafana at 12:21 | Grafana hit its 512Mi memory limit (RSS rose from about 270 to 326 MB at 12:19). The kernel kept evicting its page cache, so Grafana read about 490 MB/s from the local disk of talos-odh-c30 (I/O wait 55–73%), and its SQLite calls and `/api/health` timed out. Not storage: TrueNAS, NFS and the other sites were fine. Fixed by raising the request to 384Mi and the limit to 1Gi (applied 12:28, healthy from 12:28:46). On 2026-12-15 Grafana peaked once at 851 MB without trouble. |
+| 2026-12-15 01:10–01:20 | Planned maintenance on the internet connection: all five sites unreachable from outside; SiteDown fired for all five | Planned, not a fault. Inside the cluster nothing went down. External DNS lookups from the blackbox exporter timed out, and email and healthchecks.io deliveries failed and were retried until the link came back. No silence was set; for the next one, follow the maintenance window checklist. |
 
 The restart times before 2026-12-10 come from
 `kube_pod_container_status_restarts_total` in Prometheus. The csi-controller
