@@ -107,9 +107,19 @@ The `truenas-iscsi` class creates a ZVOL per volume under
   2026-12-13 (CouchDB, n8n, immich-postgres, Prometheus, Alertmanager) were
   created thick. Their `refreservation` was set to `none` by hand on
   2026-12-13, so they are thin now. A PV copies its mount options when it
-  is created, so these PVs still mount without `discard` until
-  `spec.mountOptions: [discard]` is patched in and the workload is
-  restarted. Space they freed before that needs a one-time `fstrim`.
+  is created, so on 2026-12-15 `spec.mountOptions: [discard]` was patched
+  onto these five PVs by hand and each volume was remounted. All five now
+  mount `rw` with `discard`. Space freed before 2026-12-15 was not
+  reclaimed; that needs a one-time `fstrim` (not done).
+- **Remounting a volume.** Mount options apply when the node stages the
+  volume, and the node only unstages it when no pod on that node uses it
+  any more. A `kubectl rollout restart` with `Recreate` can start the new
+  pod on the same node before the volume is unmounted, so it keeps the
+  old options (this happened with n8n). Reliable: scale the Deployment to
+  0, wait until the PV no longer appears in `/proc/mounts` on the node and
+  its VolumeAttachment is gone, then scale back up. For the Prometheus and
+  Alertmanager StatefulSet pods, deleting the pod was enough. Check with
+  `talosctl -n <node-ip> read /proc/mounts | grep <pv-name>`.
 - **Overcommit risk.** Thin zvols can promise more space than the pool
   has. If the `Storage` pool fills up, writes to a zvol fail, and ext4
   remounts the volume read-only: the same failure as on 2026-12-10. The
