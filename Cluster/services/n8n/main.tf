@@ -28,6 +28,11 @@ locals {
     "n8n-nodes-base.ssh",
     "n8n-nodes-base.git",
   ]
+
+  # Changes when a secret value changes. Used as the Secret's write-only
+  # revision and as a pod template annotation, so a new value rolls the pod
+  # (the values reach n8n as environment variables, read only at start-up).
+  secret_revision = parseint(substr(sha256(join(":", [var.encryption_key, var.runners_auth_token])), 0, 8), 16)
 }
 
 # Restricted: both images run as UID 1000 (node, runner) with no capabilities
@@ -61,7 +66,7 @@ resource "kubernetes_secret_v1" "n8n" {
     N8N_RUNNERS_AUTH_TOKEN = var.runners_auth_token
   }
 
-  data_wo_revision = parseint(substr(sha256(join(":", [var.encryption_key, var.runners_auth_token])), 0, 8), 16)
+  data_wo_revision = local.secret_revision
 }
 
 # ---------------------------------------------------------------------------
@@ -165,6 +170,10 @@ resource "kubernetes_deployment_v1" "n8n" {
     template {
       metadata {
         labels = local.labels
+
+        annotations = {
+          "checksum/secrets" = tostring(local.secret_revision)
+        }
       }
 
       spec {
@@ -548,6 +557,14 @@ resource "kubernetes_deployment_v1" "n8n" {
   depends_on = [
     kubernetes_secret_v1.n8n
   ]
+
+  # `kubectl rollout restart` sets this annotation. Ignoring it means a
+  # manual restart causes no drift and no second restart on the next apply.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["kubectl.kubernetes.io/restartedAt"],
+    ]
+  }
 }
 
 # ---------------------------------------------------------------------------
