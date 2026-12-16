@@ -211,6 +211,20 @@ At the start, before anything is scaled down or drained:
    on the check if your healthchecks.io account offers it. In a window that
    only moves Alertmanager to another node, the pings continue and no
    pause is needed.
+3. Whenever the window stops CrowdSec LAPI (a TrueNAS window: its
+   database is on NFS), scale the CrowdSec AppSec Deployment to 0 at the
+   same moment:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec scale deploy/crowdsec-appsec --replicas=0
+   ```
+
+   An AppSec pod checks the bouncer key with LAPI on its first request.
+   If it (re)starts while LAPI is down, it cannot, answers 401, and the
+   Traefik bouncer turns 401 into 403 for every request. A running AppSec
+   pod that has already checked the key keeps working; a stopped one
+   costs nothing, because the bouncer passes requests when AppSec is
+   unreachable.
 
 Then do the window's own steps.
 
@@ -227,6 +241,14 @@ At the end, after everything is scaled up and the post-checks pass:
 2. Check that the healthchecks.io check is up again. The first
    Watchdog ping after Alertmanager is back un-pauses it; if it still
    shows paused after a few minutes, resume it by hand.
+3. If AppSec was scaled to 0: once LAPI is Ready, scale it back up and
+   wait until it is Ready too:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec rollout status deploy/crowdsec-lapi
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec scale deploy/crowdsec-appsec --replicas=1
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec rollout status deploy/crowdsec-appsec
+   ```
 
 ## CoreDNS replica placement
 

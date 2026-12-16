@@ -471,6 +471,5 @@ On 2026-12-13, after adding the uptime probes and the new receivers:
 
 - Review Prometheus rule coverage and thresholds.
 - Add alert rules for critical storage and CSI failures.
-- Decide whether CrowdSec metrics should be scraped.
 - Add a backup strategy for Grafana dashboards and data.
 - Review notification routing for severity and alert categories.

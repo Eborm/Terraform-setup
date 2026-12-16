@@ -19,7 +19,7 @@ runtime version.
 | Component | Namespace | Terraform chart version | Configuration |
 |---|---|---:|---|
 | cert-manager | cert-manager | 1.21.2 | ACME DNS-01 |
-| CrowdSec | crowdsec | 0.24.2 | Log analysis and LAPI |
+| CrowdSec | crowdsec | 0.24.3 | Log analysis, LAPI and AppSec (detect-only) |
 | Coraza | traefik | Local chart exists | WAF middleware |
 
 The active Coraza middleware is currently defined by the Traefik

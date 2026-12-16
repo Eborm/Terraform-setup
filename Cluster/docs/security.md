@@ -79,12 +79,13 @@ reviewed when Cloudflare changes its published ranges.
 
 CrowdSec runs in the `crowdsec` namespace.
 
-Configured Helm chart version: `0.24.2`.
+Configured Helm chart version: `0.24.3` (CrowdSec v1.8.2).
 
 The deployment contains:
 
 - Local API (LAPI).
 - CrowdSec agent.
+- AppSec (WAF) in detect-only mode.
 - Traefik bouncer integration.
 
 The agent reads Kubernetes container logs through host
@@ -106,23 +107,70 @@ The LAPI has one replica and an internal ClusterIP service.
 
 Both use the `truenas-nfs` StorageClass.
 
+### Cleanup of old machines and bouncers
+
+Every new agent pod registers a new machine, and every new Traefik pod IP
+a new `traefik@<ip>` bouncer. LAPI deletes machines without a heartbeat
+and bouncers without a pull for 7 days (`db_config.flush` in
+`config.yaml.local`), so a node that is down for a weekend keeps its
+registration. It never deletes:
+
+- machines that still have alerts;
+- bouncers that never pulled, such as the main `traefik` entry.
+
+Setting `config.yaml.local` replaces the chart default, so the
+`auto_registration` block the agents need is repeated there.
+
+### AppSec
+
+AppSec (`crowdsec-appsec`, port 7422) checks requests with the OWASP CRS
+(`crowdsecurity/crs-4.31`) next to Coraza. It only detects:
+
+- All rules are out-of-band: AppSec answers first and runs the CRS
+  afterwards, so a match never blocks the request.
+- Each match is a CrowdSec alert without a decision. These alerts show
+  `simulated: false`; that is expected.
+- The scenario `crowdsec-appsec-outofband` would ban an IP after several
+  matches. It is in simulation (`crowdsec-appsec-simulation` ConfigMap).
+
+The bouncer runs on the entrypoint, before Coraza, so AppSec also sees
+requests that Coraza blocks. It sends at most the first 1 MiB of a body
+and passes the full body on. If AppSec is unreachable or answers 500,
+requests pass; a 401 from AppSec becomes a 403 for every request (see the
+maintenance-window checklist in `operations.md`).
+
+`crowdsecurity/crs-4.31` needs CrowdSec v1.8.2: the hub index of v1.8.1
+does not contain it.
+
+Only the `traefik` namespace can reach port 7422. Check the detections:
+
+```bash
+KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec exec deploy/crowdsec-lapi -- cscli alerts list --since 24h
+KUBECONFIG=../Infrastructure/kubeconfig kubectl -n crowdsec exec deploy/crowdsec-appsec -- cscli metrics show appsec
+```
+
+Measured on 2026-12-16, about 20 hours after enabling it: 13,500 requests,
+no 5xx, no false positives from the home address, and AppSec memory up to
+182 MiB. Uploads of 61 and 78 MB to Immich passed. One 2 MiB test body took
+AppSec about 9 seconds in the background.
+
 ### Agent registration post-renderer
 
 Each agent registers with LAPI in its `wait-for-lapi-and-register`
-init container. Chart 0.24.2 hardcodes a 50Mi memory limit there
+init container; the AppSec pod does the same. The chart (0.24.3) hardcodes a 50Mi memory limit there
 (crowdsecurity/helm-charts issue #366). `cscli` is about 110 MB, so
 after a node reboot it thrashed the page cache and hung for minutes
 (talos-odh-c30 on 2026-12-10, talos-zg2-x5e and talos-kv9-n0r on
 2026-12-12).
 
-Terraform raises only that limit to 256Mi with a Helm post-renderer:
+Terraform raises only those limits to 256Mi with a Helm post-renderer:
 
 - `security/crowdsec/postrender-crowdsec.sh`
 - `security/crowdsec/postrender-crowdsec.ps1`
 
 `postrender_runtime` selects Bash (default) or PowerShell 7, as for
-TrueNAS CSI. The scripts fail if they do not patch exactly one limit,
-so a chart change stops the apply instead of silently skipping the fix.
+TrueNAS CSI. The scripts fail unless they patch exactly one limit in the
+agent DaemonSet, and one in the AppSec Deployment if it is there, so a chart change stops the apply instead of silently skipping the fix.
 Remove the post-renderer when issue #366 is fixed upstream.
 
 ### Bouncer
@@ -139,16 +187,18 @@ The bouncer connects to:
 
 The configured mode is `stream`. The bouncer fetches the decision list
 every 15 seconds. After 20 failed fetches (about 5 minutes) it blocks all
-traffic; until then the last fetched list stays in force. Bouncer settings
-only take effect after a Traefik restart.
+traffic; until then the last fetched list stays in force.
+
+Changes to the stream settings, such as `updateMaxFailure`, only take
+effect after a Traefik restart. The AppSec settings applied without one.
+`httpTimeoutSeconds` (10) covers both the stream and the AppSec calls.
 
 The namespace has privileged Pod Security labels because the
 agent needs host log access.
 
-CrowdSec metrics are enabled, but its ServiceMonitor and
-PodMonitor creation are disabled in the supplied values.
-Prometheus therefore does not automatically discover those
-metrics through these resources.
+Prometheus scrapes LAPI and AppSec on port 6060 through their
+ServiceMonitors. The agents are not scraped.
+`cs_appsec_reqs_total` counts the requests AppSec checked.
 
 ## Traefik plugin loading
 

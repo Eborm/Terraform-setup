@@ -442,6 +442,27 @@ resource "helm_release" "traefik" {
 
                 # Trust X-Forwarded-For only when the proxy is Cloudflare.
                 forwardedHeadersTrustedIps = local.cloudflare_ip_ranges
+
+                # AppSec phase A (detect only): every request on websecure is
+                # also sent to the CrowdSec AppSec component. It answers
+                # "allow" (no in-band rules), so this never blocks. If AppSec
+                # is down (unreachable) or fails (500), the request passes.
+                # Only the first 1 MiB of a body is sent; the plugin keeps
+                # that part in memory and streams the rest to the app.
+                crowdsecAppsecEnabled          = true
+                crowdsecAppsecHost             = "crowdsec-appsec-service.crowdsec.svc.cluster.local:7422"
+                crowdsecAppsecPath             = "/"
+                crowdsecAppsecFailureBlock     = false
+                crowdsecAppsecUnreachableBlock = false
+                crowdsecAppsecBodyLimit        = 1048576
+
+                # One HTTP client serves both AppSec and the LAPI decision
+                # stream, so this timeout covers the initial pull of the full
+                # blocklist (about 15.6k decisions) too. 10 s (the plugin
+                # default, which the stream has always used) leaves headroom
+                # for that pull. A hung AppSec would delay requests by up to
+                # 10 s before they pass (crowdsecAppsecUnreachableBlock false).
+                httpTimeoutSeconds = 10
               }
             }
           }

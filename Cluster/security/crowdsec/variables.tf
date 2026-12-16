@@ -1,7 +1,7 @@
 variable "crowdsec_version" {
   description = "CrowdSec Helm chart version."
   type        = string
-  default     = "0.24.2"
+  default     = "0.24.3"
 }
 
 variable "namespace" {

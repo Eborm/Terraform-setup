@@ -253,6 +253,8 @@ module "netpol_blackbox_exporter" {
 # crowdsec: only the Traefik bouncer and CrowdSec itself may connect
 # ---------------------------------------------------------------------------
 
+# LAPI and agents. The AppSec pods are excluded here and get their own,
+# stricter policy below.
 resource "kubernetes_network_policy_v1" "crowdsec_ingress" {
   metadata {
     name      = "crowdsec-ingress"
@@ -260,7 +262,14 @@ resource "kubernetes_network_policy_v1" "crowdsec_ingress" {
   }
 
   spec {
-    pod_selector {}
+    pod_selector {
+      match_expressions {
+        key      = "type"
+        operator = "NotIn"
+        values   = ["appsec"]
+      }
+    }
+
     policy_types = ["Ingress"]
 
     # Traefik bouncer -> LAPI
@@ -283,6 +292,82 @@ resource "kubernetes_network_policy_v1" "crowdsec_ingress" {
     ingress {
       from {
         pod_selector {}
+      }
+    }
+
+    # Prometheus -> LAPI metrics (ServiceMonitor crowdsec-service).
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = local.monitoring_namespace
+          }
+        }
+
+        pod_selector {
+          match_labels = local.monitoring_pods.prometheus
+        }
+      }
+
+      ports {
+        port     = "6060"
+        protocol = "TCP"
+      }
+    }
+  }
+
+  depends_on = [module.crowdsec]
+}
+
+# AppSec: port 7422 only from Traefik (the bouncer plugin), metrics only from
+# Prometheus. Other CrowdSec pods have no reason to call it.
+resource "kubernetes_network_policy_v1" "crowdsec_appsec_ingress" {
+  metadata {
+    name      = "crowdsec-appsec-ingress"
+    namespace = "crowdsec"
+  }
+
+  spec {
+    pod_selector {
+      match_labels = {
+        "k8s-app" = "crowdsec"
+        "type"    = "appsec"
+      }
+    }
+
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = "traefik"
+          }
+        }
+      }
+
+      ports {
+        port     = "7422"
+        protocol = "TCP"
+      }
+    }
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = {
+            "kubernetes.io/metadata.name" = local.monitoring_namespace
+          }
+        }
+
+        pod_selector {
+          match_labels = local.monitoring_pods.prometheus
+        }
+      }
+
+      ports {
+        port     = "6060"
+        protocol = "TCP"
       }
     }
   }
