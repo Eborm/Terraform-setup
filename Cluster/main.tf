@@ -21,6 +21,9 @@ locals {
   kubeconfig = yamldecode(
     file(var.kubeconfig_path)
   )
+
+  # The router forwards the Minecraft ports to this address.
+  minecraft_ip = "192.168.68.182"
 }
 
 resource "kubernetes_namespace_v1" "monitoring" {
@@ -113,6 +116,10 @@ module "cilium" {
 
 module "metallb" {
   source = "./networking/metallb"
+
+  service_ips = {
+    minecraft = local.minecraft_ip
+  }
 
   depends_on = [
     module.cilium
@@ -287,6 +294,8 @@ module "uptime" {
     ntfy      = "https://ntfy.bramwesel.me/"
     downtify  = "https://downtify.bramwesel.me/"
   }
+
+  minecraft_address = "${var.minecraft_hostname}:25565"
 
   depends_on = [
     module.prometheus_operator,
@@ -497,6 +506,35 @@ module "couchdb" {
 
   depends_on = [
     module.tailscale_operator,
+    module.truenas_csi
+  ]
+}
+
+module "minecraft" {
+  source = "./services/minecraft"
+
+  namespace = var.minecraft_namespace
+
+  level_name = var.minecraft_level_name
+  motd       = var.minecraft_motd
+  ops        = var.minecraft_ops
+
+  # Only the operators can join until BackpackPlus is tested on 26.3 (see
+  # docs/services.md). Then remove this line to open the server.
+  ops_only = true
+
+  public_hostname  = var.minecraft_hostname
+  load_balancer_ip = local.minecraft_ip
+  nodes            = ["talos-odh-c30", "talos-vwp-9t2"]
+
+  rcon_port                = var.minecraft_rcon_port
+  rcon_password            = var.minecraft_rcon_password
+  grim_discord_webhook_url = var.minecraft_grim_discord_webhook_url
+  banned_players           = var.minecraft_banned_players
+  banned_ips               = var.minecraft_banned_ips
+
+  depends_on = [
+    module.metallb,
     module.truenas_csi
   ]
 }

@@ -13,6 +13,12 @@ variable "sites" {
   type        = map(string)
 }
 
+variable "minecraft_address" {
+  description = "Public host:port of the Minecraft server, probed with a TCP connection. null turns the probe off."
+  type        = string
+  default     = null
+}
+
 variable "probe_interval" {
   description = "How often each site is probed"
   type        = string

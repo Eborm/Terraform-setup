@@ -7,3 +7,15 @@ spec:
   addresses:
     - "{{ .Values.ingressIP }}/32"
   autoAssign: false
+{{- range $name, $ip := .Values.serviceIPs }}
+---
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  addresses:
+    - "{{ $ip }}/32"
+  autoAssign: false
+{{- end }}

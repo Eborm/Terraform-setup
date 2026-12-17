@@ -234,7 +234,7 @@ variable "couchdb_sync_password" {
 }
 
 variable "minecraft_namespace" {
-  description = "Namespace of the Minecraft server (not deployed yet). n8n may reach its RCON port and receive webhooks from it."
+  description = "Namespace of the Minecraft server. n8n may reach its RCON port and receive webhooks from it."
   type        = string
   default     = "minecraft"
 }
@@ -243,6 +243,60 @@ variable "minecraft_rcon_port" {
   description = "Minecraft RCON container port that n8n may connect to."
   type        = number
   default     = 25575
+}
+
+variable "minecraft_hostname" {
+  description = "Public DNS name of the Minecraft server. Set it in secrets.auto.tfvars: this repository is public, and scanners collect Minecraft addresses."
+  type        = string
+}
+
+variable "minecraft_level_name" {
+  description = "World folder of the Minecraft server. Another name starts a new, empty world. In secrets.auto.tfvars because it names the community."
+  type        = string
+}
+
+variable "minecraft_motd" {
+  description = "Text of the Minecraft server in the server list. In secrets.auto.tfvars because it names the community."
+  type        = string
+}
+
+variable "minecraft_ops" {
+  description = "Java player names that are operators of the Minecraft server. In secrets.auto.tfvars because this repository is public."
+  type        = list(string)
+}
+
+variable "minecraft_rcon_password" {
+  description = "Minecraft RCON password, at least 24 letters and digits. n8n needs it too."
+  type        = string
+  sensitive   = true
+}
+
+variable "minecraft_grim_discord_webhook_url" {
+  description = "Discord webhook for GrimAC alerts. null turns the webhook off."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "minecraft_banned_players" {
+  description = "Banned players of the old server (uuid and name as in its banned-players.json), added once."
+  type = list(object({
+    uuid   = string
+    name   = string
+    reason = optional(string, "Banned on the old server")
+  }))
+  default   = []
+  sensitive = true
+}
+
+variable "minecraft_banned_ips" {
+  description = "Banned IP addresses of the old server, added once."
+  type = list(object({
+    ip     = string
+    reason = optional(string, "Banned on the old server")
+  }))
+  default   = []
+  sensitive = true
 }
 
 variable "immich_media_path" {

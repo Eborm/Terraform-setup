@@ -219,6 +219,7 @@ talosctl -n <node-ip> read /sys/class/iscsi_session/<session>/recovery_tmo
 | Application | PVC | Capacity | Access mode |
 |---|---|---:|---|
 | Grafana | grafana-data-iscsi (iSCSI) | 5 GiB | RWO |
+| Minecraft | minecraft-data (iSCSI) | 30 GiB | RWO |
 | Grafana (old, unused backup until 2026-12-31) | grafana-data | 5 GiB | RWX |
 | ntfy | ntfy-data | 2 GiB | RWX |
 | CrowdSec | chart-managed data PVC | 1 GiB | RWO |

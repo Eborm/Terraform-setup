@@ -220,6 +220,59 @@ module "netpol_couchdb" {
   allow_same_namespace_egress = false
 }
 
+module "netpol_minecraft" {
+  source    = "./security/app-network-policy"
+  namespace = module.minecraft.namespace
+
+  # The game ports, from anywhere. The router forwards the same four.
+  public_ingress = [
+    {
+      name       = "minecraft-java"
+      port       = 25565
+      pod_labels = { "app.kubernetes.io/name" = "minecraft" }
+    },
+    {
+      name       = "minecraft-bedrock"
+      port       = 19132
+      protocol   = "UDP"
+      pod_labels = { "app.kubernetes.io/name" = "minecraft" }
+    },
+    {
+      name       = "minecraft-bedrock-signal"
+      port       = 19132
+      pod_labels = { "app.kubernetes.io/name" = "minecraft" }
+    },
+    {
+      name       = "minecraft-voice"
+      port       = 24454
+      protocol   = "UDP"
+      pod_labels = { "app.kubernetes.io/name" = "minecraft" }
+    },
+  ]
+
+  ingress = [
+    {
+      name            = "minecraft-rcon-from-n8n"
+      port            = var.minecraft_rcon_port
+      pod_labels      = { "app.kubernetes.io/name" = "minecraft" }
+      from_namespace  = module.n8n.namespace
+      from_pod_labels = { "app.kubernetes.io/name" = "n8n" }
+    },
+  ]
+
+  # HTTPS only: plugin and Paper downloads, Mojang and Xbox logins, the
+  # Discord webhook. Plugins are third-party code, so the LAN, TrueNAS and
+  # the rest of the cluster stay closed.
+  internet_egress = [
+    {
+      name       = "minecraft"
+      pod_labels = { "app.kubernetes.io/name" = "minecraft" }
+    },
+  ]
+
+  allow_same_namespace_egress = false
+}
+
 module "netpol_blackbox_exporter" {
   source    = "./security/app-network-policy"
   namespace = kubernetes_namespace_v1.blackbox_exporter.metadata[0].name
@@ -235,12 +288,14 @@ module "netpol_blackbox_exporter" {
     },
   ]
 
-  # The probes go out to the sites' public (Cloudflare) addresses on 443,
-  # the real user path. The LAN stays unreachable.
+  # The probes go out to the sites' public (Cloudflare) addresses on 443 and
+  # to the Minecraft port on the home address, the real user path. The LAN
+  # stays unreachable.
   internet_egress = [
     {
       name       = "blackbox-exporter"
       pod_labels = { "app.kubernetes.io/name" = "prometheus-blackbox-exporter" }
+      ports      = [443, 25565]
     },
   ]
 

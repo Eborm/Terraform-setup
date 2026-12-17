@@ -6,3 +6,14 @@ metadata:
 spec:
   ipAddressPools:
     - ingress
+{{- range $name, $ip := .Values.serviceIPs }}
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  ipAddressPools:
+    - {{ $name }}
+{{- end }}

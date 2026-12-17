@@ -20,6 +20,22 @@ variable "ingress" {
   }
 }
 
+variable "public_ingress" {
+  description = "Container ports open to every address outside the cluster (internet and LAN), for services that do not go through Traefik."
+  type = list(object({
+    name       = string
+    port       = number
+    protocol   = optional(string, "TCP")
+    pod_labels = optional(map(string), {})
+  }))
+  default = []
+
+  validation {
+    condition     = length(var.public_ingress) == length(distinct([for rule in var.public_ingress : rule.name]))
+    error_message = "Each public_ingress rule needs a unique name."
+  }
+}
+
 variable "cluster_egress" {
   description = "Outbound allow rules to pods in other namespaces, for example an app calling another app's internal Service. Same-namespace traffic is controlled by allow_same_namespace_egress."
   type = list(object({

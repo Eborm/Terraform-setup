@@ -5,6 +5,7 @@
 #   baseline-allow-dns               every pod may query kube-dns
 #   baseline-allow-same-namespace    optional egress to pods in this namespace
 #   baseline-ingress-<name>          one policy per entry in var.ingress
+#   baseline-public-<name>           one policy per entry in var.public_ingress
 #   baseline-egress-<name>           one policy per entry in var.cluster_egress
 #   baseline-internet-<name>         one policy per entry in var.internet_egress
 #
@@ -28,6 +29,7 @@ locals {
   # Empty label maps are sent as null, which selects every pod (in the
   # namespace for pod_selector, in the source namespace for from/to).
   ingress_rules  = { for rule in var.ingress : rule.name => rule }
+  public_rules   = { for rule in var.public_ingress : rule.name => rule }
   cluster_rules  = { for rule in var.cluster_egress : rule.name => rule }
   internet_rules = { for rule in var.internet_egress : rule.name => rule }
 }
@@ -133,6 +135,38 @@ resource "kubernetes_network_policy_v1" "ingress" {
       ports {
         port     = tostring(each.value.port)
         protocol = "TCP"
+      }
+    }
+  }
+}
+
+# Cilium matches an ip_block only against addresses outside the cluster, so
+# this does not open the port to other pods.
+resource "kubernetes_network_policy_v1" "public_ingress" {
+  for_each = local.public_rules
+
+  metadata {
+    name      = "baseline-public-${each.key}"
+    namespace = var.namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = length(each.value.pod_labels) > 0 ? each.value.pod_labels : null
+    }
+
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        ip_block {
+          cidr = "0.0.0.0/0"
+        }
+      }
+
+      ports {
+        port     = tostring(each.value.port)
+        protocol = each.value.protocol
       }
     }
   }

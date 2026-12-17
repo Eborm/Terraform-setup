@@ -74,10 +74,15 @@ services.
 
 Services must explicitly request the address.
 
+A second pool, `minecraft`, holds one address for the Minecraft server
+(`minecraft_ip` in `main.tf`, `service_ips` in the `metallb` module). The router forwards TCP
+25565, TCP and UDP 19132 and UDP 24454 to it. No other machine may use the address:
+two owners on the LAN break both.
+
 ### L2Advertisement
 
-An L2Advertisement named `ingress` advertises the `ingress`
-IPAddressPool on the local network.
+Each pool has an L2Advertisement with the same name, which advertises it on
+the local network.
 
 ### Traefik LoadBalancer
 
@@ -190,6 +195,13 @@ Adding a public app therefore needs a DNS step: add a proxied CNAME for
 its hostname to `bramwesel.me`. Never make it DNS-only (grey cloud).
 Traefik's `cloudflare-only` allow-list answers 403 to any request that
 does not come through Cloudflare, so a DNS-only record breaks the app.
+
+Minecraft uses another domain: an A record with the home address, in the
+DNS of the domain's registrar (Namecheap). The name is only in
+`secrets.auto.tfvars` (`minecraft_hostname`), because this repository is
+public and scanners collect Minecraft addresses. Never write it here. It does
+not go through Cloudflare, whose proxy only carries HTTP. When the home
+address changes, this record must change too.
 
 Tailnet-only apps (n8n, CouchDB, Infisical) are reached through
 Tailscale on `tail1e7df1.ts.net` and need no record in this zone.

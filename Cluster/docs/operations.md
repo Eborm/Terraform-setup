@@ -192,13 +192,13 @@ afterwards.
 
 At the start, before anything is scaled down or drained:
 
-1. Silence SiteDown (and AllSitesForbidden, which fires once CrowdSec
+1. Silence SiteDown and MinecraftDown (and AllSitesForbidden, which fires once CrowdSec
    LAPI has been down for about 5 minutes, and the Alloy alerts, for a
    window that stops Loki or Alloy) for the expected duration plus a margin:
 
    ```bash
    KUBECONFIG=../Infrastructure/kubeconfig kubectl -n monitoring exec alertmanager-main-0 -c alertmanager -- \
-     amtool silence add 'alertname=~"SiteDown|AllSitesForbidden|AlloyDroppingLogs|AlloyLokiWriteFailing|AlloyDown"' \
+     amtool silence add 'alertname=~"SiteDown|MinecraftDown|AllSitesForbidden|AlloyDroppingLogs|AlloyLokiWriteFailing|AlloyDown"' \
      --duration=3h --comment="Maintenance window" --alertmanager.url=http://localhost:9093
    ```
 
@@ -226,12 +226,23 @@ At the start, before anything is scaled down or drained:
    costs nothing, because the bouncer passes requests when AppSec is
    unreachable.
 
+4. Warn the Minecraft players in Discord. In a TrueNAS window, stop the
+   server before TrueNAS goes down, so it saves the world:
+
+   ```bash
+   KUBECONFIG=../Infrastructure/kubeconfig kubectl -n minecraft scale deploy/minecraft --replicas=0
+   ```
+
+   A drain of its node also stops it. It only starts elsewhere if another
+   allowed node has room (see `services.md`).
+
 Then do the window's own steps.
 
 At the end, after everything is scaled up and the post-checks pass:
 
-1. Check that the probes are back (`probe_success` 1 for all five
-   sites in Prometheus). If Loki was down, also wait until it has been
+1. If Minecraft was scaled to 0, scale it back to 1. Check that the probes
+   are back (`probe_success` 1 for all five sites and `minecraft` in
+   Prometheus). If Loki was down, also wait until it has been
    back for 10 minutes, because AlloyDroppingLogs looks back that far.
    Then expire the silence:
 
@@ -416,6 +427,17 @@ been on a persistent iSCSI volume since then.
      `pvc-5a6d358c-2adb-402c-a97b-abe19949a8d1`, then the dataset with
      the same name under `Storage/k8s/nfs` on TrueNAS.
   3. Remove the old volume from `storage.md` and `observability.md`.
+
+- **DDNS updater for the Minecraft record.** The record (at Namecheap)
+  holds the home address, so it must follow every change of it. Until
+  then, update it by hand when `MinecraftDown` fires after an address
+  change. Geyser reads the record only at the start: restart the server
+  after a change.
+- **MapArt alternative for Minecraft.** The old plugin turned images into
+  maps and has no version for the current Minecraft. It also ran its own
+  web server for uploads on port 8080. Prefer a plugin that works with
+  commands only. If it needs an upload page, put that behind Traefik and
+  never on the Minecraft LoadBalancer.
 
 - **After upgrading to Talos 1.14.8 or later: replace the `iscsi-timeout`
   DaemonSet with an `EtcFileConfig`.** Older versions refuse files under

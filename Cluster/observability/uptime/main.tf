@@ -3,7 +3,8 @@
 # The blackbox exporter requests each site's public URL, so the probe takes
 # the real user path: DNS, Cloudflare, the router, MetalLB, Traefik and its
 # middlewares. Prometheus scrapes it through one Probe per site (created by
-# the chart) and evaluates the rules below.
+# the chart) and evaluates the rules below. Minecraft gets a TCP connection
+# to its public address instead.
 #
 # Watchdog always fires. Alertmanager forwards it to an external dead man's
 # switch (healthchecks.io), which notifies when it stops arriving: cluster,
@@ -17,12 +18,15 @@ locals {
   # Probes from this namespace get job="probe/<namespace>/<probe name>".
   probe_job = "probe/${var.namespace}/.*"
 
+  # The Minecraft probe has its own alert, so SiteDown leaves it out.
+  minecraft_target = "minecraft"
+
   rules = [
     {
       alert = "SiteDown"
       # probe_success is 0 when the request fails, times out or ends (after
       # redirects) in anything other than 2xx.
-      expr = "probe_success{job=~\"${local.probe_job}\"} == 0"
+      expr = "probe_success{job=~\"${local.probe_job}\",target!=\"${local.minecraft_target}\"} == 0"
       for  = "2m"
       labels = {
         severity = "critical"
@@ -30,6 +34,19 @@ locals {
       annotations = {
         summary     = "{{ $labels.target }} is down"
         description = "{{ $labels.instance }} has failed its uptime check (no 2xx after redirects, or no answer) for 2 minutes. Last HTTP status: see probe_http_status_code."
+      }
+    },
+    {
+      alert = "MinecraftDown"
+      # Longer than SiteDown: a restart loads the plugins and the world first.
+      expr = "probe_success{job=~\"${local.probe_job}\",target=\"${local.minecraft_target}\"} == 0"
+      for  = "5m"
+      labels = {
+        severity = "critical"
+      }
+      annotations = {
+        summary     = "Minecraft is down"
+        description = "{{ $labels.instance }} has not accepted a TCP connection for 5 minutes. Check the pod, then the DNS record (does it still match the home address?) and the router's port forward."
       }
     },
     {
@@ -103,6 +120,15 @@ resource "helm_release" "blackbox_exporter" {
               }
             }
           }
+
+          tcp_connect = {
+            prober  = "tcp"
+            timeout = "10s"
+
+            tcp = {
+              preferred_ip_protocol = "ip4"
+            }
+          }
         }
       }
 
@@ -126,12 +152,21 @@ resource "helm_release" "blackbox_exporter" {
           scrapeTimeout = "15s"
         }
 
-        targets = [
-          for name, url in var.sites : {
-            name = name
-            url  = url
-          }
-        ]
+        targets = concat(
+          [
+            for name, url in var.sites : {
+              name = name
+              url  = url
+            }
+          ],
+          var.minecraft_address == null ? [] : [
+            {
+              name   = local.minecraft_target
+              url    = var.minecraft_address
+              module = "tcp_connect"
+            }
+          ]
+        )
       }
 
       prometheusRule = {

@@ -254,6 +254,7 @@ Traefik and its middlewares.
 | navidrome | `https://navidrome.bramwesel.me/` |
 | ntfy | `https://ntfy.bramwesel.me/` |
 | downtify | `https://downtify.bramwesel.me/` |
+| minecraft | `minecraft_hostname`, port 25565 (TCP connection only) |
 
 - Module `http_2xx`: HTTPS required, redirects followed (Grafana and
   Navidrome redirect to their login page), the final answer must be 2xx,
@@ -262,14 +263,19 @@ Traefik and its middlewares.
   Traefik's access log.
 - The chart creates one Probe per site (`blackbox-exporter-<site>`); their
   job label is `probe/blackbox-exporter/blackbox-exporter-<site>`.
+- Module `tcp_connect` (Minecraft): the port accepts a connection. The
+  probe goes to the home address and comes back through the router, so it
+  also covers the DNS record and the port forward. It does not cover
+  Bedrock or voice chat.
 - Network policy: default deny, DNS, ingress on 9115 from Prometheus only,
-  egress to the internet on 443 (private ranges excluded).
+  egress to the internet on 443 and 25565 (private ranges excluded).
 
 Rules (PrometheusRule `blackbox-exporter`):
 
 | Alert | Condition | Duration | Severity |
 |---|---|---:|---|
 | SiteDown | `probe_success == 0`: no 2xx after redirects, or no answer | 2m | critical |
+| MinecraftDown | no TCP connection to the Minecraft port | 5m | critical |
 | AllSitesForbidden | every probed site answers 403 (the CrowdSec bouncer blocking all traffic, or the home address banned) | 2m | critical |
 | Watchdog | always firing (`vector(1)`) | none | none |
 
@@ -472,6 +478,8 @@ Current dashboard files:
 - `kubernetes-persistent-storage.json`
 - `prometheus-target-health.json`
 - `talos-node-details.json`
+- `minecraft.json` (public port, memory, CPU and the server log split into
+  chat, joins, deaths, GrimAC alerts and errors)
 
 The sidecar provider does not allow UI updates and watches
 ConfigMaps for changes.

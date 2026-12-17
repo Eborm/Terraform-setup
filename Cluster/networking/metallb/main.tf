@@ -72,7 +72,8 @@ resource "helm_release" "metallb_config" {
 
   values = [
     yamlencode({
-      ingressIP = var.ingress_ip
+      ingressIP  = var.ingress_ip
+      serviceIPs = var.service_ips
     })
   ]
 

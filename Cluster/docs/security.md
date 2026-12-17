@@ -369,6 +369,7 @@ The supplied Terraform explicitly applies these Pod Security labels:
 | ntfy | restricted | restricted | restricted |
 | n8n | restricted | restricted | restricted |
 | couchdb | restricted | restricted | restricted |
+| minecraft | restricted | restricted | restricted |
 
 The privileged namespaces require review because they allow
 workloads to request security capabilities that restricted
@@ -491,6 +492,54 @@ full copy of the vault, so a lost server can be rebuilt by creating an
 empty database and letting a device upload again. Without the end-to-end
 encryption passphrase a snapshot cannot be read, so keep the passphrase in
 Infisical.
+
+## Minecraft
+
+The Minecraft server is the only service that is open to the internet
+without Cloudflare, CrowdSec and Coraza in front of it: the game is not
+HTTP. The router forwards four ports to its MetalLB address:
+
+| Port | Purpose |
+|---|---|
+| 25565 TCP | Java |
+| 19132 TCP | Bedrock finds the server (Geyser signaling, plain HTTP) |
+| 19132 UDP | Bedrock game traffic (Geyser) |
+| 24454 UDP | Simple Voice Chat |
+
+The server's DNS record holds the home address, so everyone who knows the
+name can see it. The name stays out of this public repository; that keeps
+scrapers of the repository away, not scanners of the whole internet. A flood of traffic to it hits the home connection, and nothing
+in the cluster can stop that.
+
+The whitelist is off, so anyone can join. What protects the server:
+
+- Online mode: every Java player is checked by Mojang, and every Bedrock
+  player by Xbox (Floodgate). Nobody can join under another player's name.
+- GrimAC against cheats, bans by name and address, spawn protection, and
+  CoreProtect to undo griefing.
+- Only the names in `ops` are operators. LuckPerms gives nobody else extra
+  rights.
+
+What limits the damage if the server or a plugin is compromised:
+
+- Namespace `minecraft` is `restricted`: no root, no capabilities, no
+  service account token.
+- The pod can reach DNS and the internet on port 443. The LAN, TrueNAS and
+  the rest of the cluster are closed, n8n included.
+- Plugins are pinned by checksum, and a jar that is not in Terraform is
+  removed at the next start.
+
+RCON gives full control of the server. It has no port on the LoadBalancer,
+and the network policy lets only n8n reach it. The password is in a
+Kubernetes Secret, but the server also writes it to `server.properties` on
+the data volume, so it is in the volume's snapshots too. The GrimAC webhook
+URL is only in the Secret.
+
+Player names, addresses and chat are in the server log, and so in Loki for
+7 days.
+
+Paper stops fixing a Minecraft version soon after newer ones are out (26.2:
+2026-11-03). Upgrade before that happens to 26.3.
 
 ## Kubernetes Secrets
 
