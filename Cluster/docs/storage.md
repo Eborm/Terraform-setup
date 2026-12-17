@@ -134,6 +134,64 @@ The `truenas-iscsi` class creates a ZVOL per volume under
   can be created or expanded while the class is missing. `mountOptions`
   can be changed in place but only apply to new PVs.
 
+### iSCSI timeout
+
+When TrueNAS stops answering, the kernel holds all I/O to an iSCSI volume
+for `recovery_tmo` seconds. After that it fails the I/O, ext4 aborts its
+journal, and the volume stays read-only until it is mounted again. The
+countdown starts after the iSCSI ping fails, up to about 10 s into the
+outage.
+
+**It is 600 s here; the default is 120 s.** The DaemonSet `iscsi-timeout`
+(namespace `truenas-csi`, `storage/truenas-csi/iscsi-timeout.tf`) runs on
+every node that is not a control-plane node. Every 15 s it writes 600 to
+the sessions that have another value.
+
+Why 600 s:
+
+- A reboot of clanker-03 plus the TrueNAS boot takes about 2 to 3 minutes,
+  which is longer than 120 s.
+- 300 s would cover that too, but with little margin for a slow boot or a
+  second reboot.
+- The extra cost only exists while TrueNAS is away: unmounts, drains and
+  pods that are `Terminating` can hang for up to 10 minutes instead of 2.
+  NFS volumes wait without any limit anyway.
+- It does not cover long stalls. On 2026-12-10 TrueNAS was away once for
+  about 10 minutes and once for about 19 (see "Storage stalls" in
+  `operations.md`).
+
+**Never force-delete a pod that uses an iSCSI volume, and never use the
+`node.kubernetes.io/out-of-service` taint, while its old node may still be
+running.** Both let another node mount the volume. The old node can hold
+writes for up to 10 minutes and still send them when it reaches TrueNAS
+again, which corrupts the filesystem. The CSI driver does not block the old
+node. Power the old node's VM off first, and check in Proxmox that it is
+off.
+
+Why a DaemonSet:
+
+- truenas-csi 1.4.0 has no StorageClass parameter for it and only sets the
+  CHAP credentials at login.
+- The driver runs `iscsiadm` in the host's mount namespace. An
+  `ExtensionServiceConfig` only adds files inside the iscsid container, so
+  it has no effect there. Talos 1.13 has no way to create
+  `/etc/iscsi/iscsid.conf` on the host.
+- Talos 1.14.8 and later can, with an `EtcFileConfig` document. Replace the
+  DaemonSet with that after the upgrade (see the follow-ups in
+  `operations.md`).
+
+Limits: a new session has 120 s until the next round (at most 15 s), and
+the kernel refuses a new value once a session is down. Removing the
+DaemonSet does not reset sessions that are already at 600 s.
+
+Check the values:
+
+```bash
+KUBECONFIG=../Infrastructure/kubeconfig kubectl -n truenas-csi logs ds/iscsi-timeout --prefix --all-pods
+talosctl -n <node-ip> ls /sys/class/iscsi_session
+talosctl -n <node-ip> read /sys/class/iscsi_session/<session>/recovery_tmo
+```
+
 ## Current application volumes
 
 | Application | PVC | Capacity | Access mode |

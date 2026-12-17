@@ -129,7 +129,7 @@ was an emptyDir, so every reschedule wiped the history.
   itself is deleted, the PV and the zvol stay on TrueNAS (Retain) and must
   be cleaned up by hand.
 - Like every iSCSI volume, it goes read-only if TrueNAS is unreachable for
-  more than 120 s. See "Storage stalls" in operations.md.
+  more than 600 s. See "Storage stalls" in operations.md.
 
 ## Node Exporter
 

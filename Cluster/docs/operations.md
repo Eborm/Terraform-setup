@@ -280,12 +280,23 @@ unreachable, the effects reach further than the apps that store data on it:
 - During that time CrowdSec can ban your own IP for
   `http-generic-403-bf`, because every request got a 403. The sites then
   keep returning 403 after TrueNAS is back.
-- iSCSI volumes (Immich Postgres) are remounted read-only by the kernel and
-  stay read-only after TrueNAS returns. Postgres fails with
+- iSCSI volumes wait for up to 600 s (120 s until 2026-12-17). If TrueNAS
+  is back by then they continue without a remount, although liveness probes
+  may have restarted the apps. In a longer outage the kernel remounts them
+  read-only, and they stay read-only after TrueNAS returns. Postgres then
+  fails with
   `could not remove old lock file "postmaster.pid": Read-only file system`.
 
 Restarting pods while TrueNAS is down does not help: new pods cannot mount
-their volumes until it is reachable.
+their volumes until it is reachable. Pods that use a volume can hang in
+`Terminating`, and drains can hang with them.
+
+**Do not force-delete those pods, and do not use the
+`node.kubernetes.io/out-of-service` taint, while the old node may still be
+running.** The node can hold writes for up to 10 minutes and send them
+after another node has mounted the same iSCSI volume, which corrupts it.
+Wait for TrueNAS, or power the old node's VM off first. See "iSCSI timeout"
+in `storage.md`.
 
 Once TrueNAS answers again, run these steps from `Cluster/`.
 
@@ -350,9 +361,10 @@ the host's memory.
 - NFS mounts block and retry ("nfs: server 192.168.68.55 not responding").
   Apps hang or fail their probes and restart, but recover once TrueNAS is
   back. A mount can stay hung on one node after the others have recovered.
-- iSCSI volumes break for good. After 120 s without a session
-  (`replacement_timeout`), the kernel fails the writes, ext4 aborts its
-  journal and remounts the filesystem read-only (`emergency_ro`). The pod
+- iSCSI volumes wait for 600 s without a session (120 s until 2026-12-17,
+  so in all outages below) and continue if TrueNAS is back by then.
+  After that they break for good: the kernel fails the writes, ext4 aborts
+  its journal and remounts the filesystem read-only (`emergency_ro`). The pod
   stays `Running` but cannot write. It needs a stop, a filesystem check and
   a fresh mount.
 - The truenas-csi controller crash-loops while the TrueNAS API is
@@ -367,7 +379,7 @@ the host's memory.
 | 2026-12-07 19:11 | downtify, loki (twice, also 19:14), truenas-csi controller sidecars and two Traefik pods restarted | A Cilium agent and the Cilium operator also restarted, and Traefik changes were being applied that evening, so this may be a network blip instead. |
 | 2026-12-08 08:30–14:13 | TrueNAS outage: downtify (2x), immich-server, immich-postgres, infisical postgres, redis and infisical, grafana restarted | The truenas-csi controller restarted about 270 times in this window, roughly 10–18 times an hour per container. immich-server was also OOM-killed at 14:10:37 on talos-vwp-9t2. |
 | 2026-12-10 15:11–16:07 | iSCSI errors from 15:11; both iSCSI volumes went read-only; NFS stalled on four workers from 15:59 until about 16:07 | The iSCSI sessions gave up at 15:58:51 (n8n-data on talos-odh-c30) and 15:59:15 (immich-postgres-iscsi on talos-kv9-n0r), and ext4 remounted both read-only. Immich's Postgres then failed every new connection; n8n failed silently. NFS on talos-odh-c30 stayed hung until 17:30. The truenas-csi controller had 303 restarts in total, almost all from 2026-12-08. |
-| 2026-12-10 17:27–17:30 | clanker-03 rebooted after a lockup | TrueNAS and cp-03 were down; cp-03 booted at 17:28:49 and etcd rejoined healthy. The hung NFS mounts recovered at 17:30. |
+| 2026-12-10 17:10–17:30 | TrueNAS unreachable for about 19 minutes; clanker-03 rebooted after a lockup at about 17:27 | The truenas-csi pods lost the TrueNAS API at 17:10:34 and got it back at 17:29:57. Only the last 2 to 3 minutes were the reboot. TrueNAS and cp-03 were down; cp-03 booted at 17:28:49 and etcd rejoined healthy. The hung NFS mounts recovered at 17:30. |
 | 2026-12-12 ~17:00–17:04 | Power outage: all three Proxmox hosts lost power | Not caused by that day's Proxmox upgrades. The nodes booted at 17:02–17:04 (cp-03 last, at 17:04:37). etcd, the VIP, Cilium, all iSCSI and NFS volumes and TrueNAS came back without errors. Two things did not recover by themselves. First, Traefik started at 17:04, before the internet link was up, so it could not download its plugins (bouncer, coraza) and disabled them. Every router that uses a plugin middleware was then dropped, so all public sites answered 404 (failing closed, not open). Second, the CrowdSec agent pods survived the reboot under the same names, and their init container failed with "user already exist" because the machines were still registered in LAPI. Fixed at 20:20: a rollout restart of Traefik (the plugins loaded and the sites answered again), then deleting the four agent pods so the DaemonSet recreated them under new names. |
 | 2026-12-14 12:18–12:28 | Grafana unreachable: requests timed out, then 503; SiteDown fired for grafana at 12:21 | Grafana hit its 512Mi memory limit (RSS rose from about 270 to 326 MB at 12:19). The kernel kept evicting its page cache, so Grafana read about 490 MB/s from the local disk of talos-odh-c30 (I/O wait 55–73%), and its SQLite calls and `/api/health` timed out. Not storage: TrueNAS, NFS and the other sites were fine. Fixed by raising the request to 384Mi and the limit to 1Gi (applied 12:28, healthy from 12:28:46). On 2026-12-15 Grafana peaked once at 851 MB without trouble. |
 | 2026-12-15 01:10–01:20 | Planned maintenance on the internet connection: all five sites unreachable from outside; SiteDown fired for all five | Planned, not a fault. Inside the cluster nothing went down. External DNS lookups from the blackbox exporter timed out, and email and healthchecks.io deliveries failed and were retried until the link came back. No silence was set; for the next one, follow the maintenance window checklist. |
@@ -402,6 +414,26 @@ been on a persistent iSCSI volume since then.
      `pvc-5a6d358c-2adb-402c-a97b-abe19949a8d1`, then the dataset with
      the same name under `Storage/k8s/nfs` on TrueNAS.
   3. Remove the old volume from `storage.md` and `observability.md`.
+
+- **After upgrading to Talos 1.14.8 or later: replace the `iscsi-timeout`
+  DaemonSet with an `EtcFileConfig`.** Older versions refuse files under
+  `/etc/iscsi`.
+  1. Add this document to the worker machine configuration in
+     `../Infrastructure`. The Talos Terraform provider must know the
+     document type; 0.11.0 (Talos 1.13) does not.
+
+     ```yaml
+     apiVersion: v1alpha1
+     kind: EtcFileConfig
+     name: iscsi/iscsid.conf
+     mode: 0o644
+     contents: |
+       node.session.timeo.replacement_timeout = 600
+     ```
+
+  2. Scale the DaemonSet away (remove `iscsi-timeout.tf`), mount one
+     volume again and check that the new session has 600 s without it.
+     Existing sessions keep their value, so they prove nothing.
 
 ## Release and configuration changes
 
