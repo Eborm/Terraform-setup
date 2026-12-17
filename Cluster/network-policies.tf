@@ -524,6 +524,37 @@ resource "kubernetes_network_policy_v1" "monitoring_prometheus" {
   depends_on = [module.prometheus]
 }
 
+resource "kubernetes_network_policy_v1" "monitoring_alloy" {
+  metadata {
+    name      = "alloy-ingress"
+    namespace = local.monitoring_namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = local.monitoring_pods.alloy
+    }
+
+    policy_types = ["Ingress"]
+
+    # Only Prometheus, for the metrics. Alloy fetches the logs itself.
+    ingress {
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.prometheus
+        }
+      }
+
+      ports {
+        port     = "12345"
+        protocol = "TCP"
+      }
+    }
+  }
+
+  depends_on = [module.alloy]
+}
+
 resource "kubernetes_network_policy_v1" "monitoring_alertmanager" {
   metadata {
     name      = "alertmanager-ingress"

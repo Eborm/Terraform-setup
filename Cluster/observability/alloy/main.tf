@@ -32,6 +32,15 @@ resource "helm_release" "alloy" {
         replicas = 1
       }
 
+      serviceMonitor = {
+        enabled = true
+
+        # Must match serviceMonitorSelector on the Prometheus CR.
+        additionalLabels = {
+          release = "prometheus-operator"
+        }
+      }
+
       rbac = {
         create = true
 

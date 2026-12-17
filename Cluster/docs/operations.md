@@ -193,12 +193,12 @@ afterwards.
 At the start, before anything is scaled down or drained:
 
 1. Silence SiteDown (and AllSitesForbidden, which fires once CrowdSec
-   LAPI has been down for about 5 minutes) for the expected duration plus
-   a margin:
+   LAPI has been down for about 5 minutes, and the Alloy alerts, for a
+   window that stops Loki or Alloy) for the expected duration plus a margin:
 
    ```bash
    KUBECONFIG=../Infrastructure/kubeconfig kubectl -n monitoring exec alertmanager-main-0 -c alertmanager -- \
-     amtool silence add 'alertname=~"SiteDown|AllSitesForbidden"' \
+     amtool silence add 'alertname=~"SiteDown|AllSitesForbidden|AlloyDroppingLogs|AlloyLokiWriteFailing|AlloyDown"' \
      --duration=3h --comment="Maintenance window" --alertmanager.url=http://localhost:9093
    ```
 
@@ -231,7 +231,9 @@ Then do the window's own steps.
 At the end, after everything is scaled up and the post-checks pass:
 
 1. Check that the probes are back (`probe_success` 1 for all five
-   sites in Prometheus), then expire the silence:
+   sites in Prometheus). If Loki was down, also wait until it has been
+   back for 10 minutes, because AlloyDroppingLogs looks back that far.
+   Then expire the silence:
 
    ```bash
    KUBECONFIG=../Infrastructure/kubeconfig kubectl -n monitoring exec alertmanager-main-0 -c alertmanager -- \

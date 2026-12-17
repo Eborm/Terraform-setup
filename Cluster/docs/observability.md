@@ -214,6 +214,24 @@ The rule resource has:
 | TraefikMemoryHigh | Resident memory of a pod above 4.5 GiB (limit 5Gi) | 10m | warning |
 | TraefikRestarted | The container restarted or was OOM-killed in the last 15 minutes | none | critical |
 
+### Alloy
+
+Prometheus scrapes Alloy through the chart's ServiceMonitor (job `alloy`,
+port 12345). The network policy `alloy-ingress` allows only Prometheus.
+
+| Alert | Condition | Duration | Severity |
+|---|---|---:|---|
+| AlloyDroppingLogs | `loki_write_dropped_entries_total` rose in the last 10 minutes: log lines are lost | none | warning |
+| AlloyLokiWriteFailing | Requests to Loki fail and none has succeeded in the last 2 minutes | 5m | warning |
+| AlloyDown | Target down or gone | 5m | warning |
+
+If Alloy's target is down, PrometheusTargetDown fires as well.
+
+These alerts need Prometheus itself. On 2026-12-13, 12:05 to 12:55 UTC,
+Alloy dropped 16,711 log lines while Loki was down. Prometheus was down
+at the same time (11:57 to 12:57), so no rule could have fired. Only the
+Watchdog covers that case.
+
 These are the rules currently present in the supplied
 `prometheus-rules/config-chart/values.yaml`.
 

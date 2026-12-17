@@ -173,3 +173,40 @@ prometheusRule:
           annotations:
             summary: Traefik restarted or was OOM-killed
             description: 'Traefik in pod {{ $labels.pod }} restarted or was OOM-killed in the last 15 minutes. See the reason with: kubectl -n traefik describe pod {{ $labels.pod }}'
+
+    - name: alloy
+      rules:
+        # Entries that are lost for good: Alloy gave up after its retries
+        # (about 5 to 7 minutes per batch), or Loki refused them.
+        - alert: AlloyDroppingLogs
+          expr: sum by (namespace, pod, reason) (increase(loki_write_dropped_entries_total{job="alloy"}[10m])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: Alloy is dropping log lines
+            description: 'Alloy pod {{ $labels.pod }} dropped about {{ $value | printf "%.0f" }} log lines in the last 10 minutes (reason {{ $labels.reason }}). They will not reach Loki.'
+
+        # Failed requests and not one success. The 10 minute window is needed
+        # because the retries are up to 5 minutes apart. Normally Alloy sends
+        # to Loki about once a second.
+        - alert: AlloyLokiWriteFailing
+          expr: >-
+            sum by (namespace, pod) (increase(loki_write_request_duration_seconds_count{job="alloy",status_code!~"2.."}[10m])) > 0
+            unless
+            sum by (namespace, pod) (increase(loki_write_request_duration_seconds_count{job="alloy",status_code=~"2.."}[2m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Alloy cannot write to Loki
+            description: 'No request from Alloy pod {{ $labels.pod }} to Loki has succeeded for at least five minutes. Alloy retries, then drops the log lines.'
+
+        # absent() also covers a target that is gone (scaled to 0, Pending).
+        - alert: AlloyDown
+          expr: absent(up{job="alloy"} == 1)
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Alloy is down
+            description: Prometheus has not been able to scrape Alloy for at least five minutes. No logs are collected while Alloy is down.
