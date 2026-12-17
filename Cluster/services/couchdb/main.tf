@@ -418,6 +418,14 @@ resource "kubernetes_deployment_v1" "couchdb" {
   depends_on = [
     kubernetes_secret_v1.couchdb
   ]
+
+  # `kubectl rollout restart` sets this annotation. Ignoring it means a
+  # manual restart causes no drift and no second restart on the next apply.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["kubectl.kubernetes.io/restartedAt"],
+    ]
+  }
 }
 
 # ---------------------------------------------------------------------------

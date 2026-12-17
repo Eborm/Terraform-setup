@@ -141,3 +141,35 @@ prometheusRule:
           annotations:
             summary: Persistent volume claim is lost
             description: 'PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is in Lost state.'
+
+    - name: traefik
+      rules:
+        # Limit 5Gi, GOMEMLIMIT 3.75 GiB. Each Coraza request in flight costs
+        # about 100 MiB, so sustained use above 4.5 GiB is close to an OOM kill.
+        - alert: TraefikMemoryHigh
+          expr: process_resident_memory_bytes{namespace="traefik",container="traefik"} > 4.5 * 1024 * 1024 * 1024
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Traefik memory is close to its limit
+            description: 'Traefik pod {{ $labels.pod }} has used more than 4.5 GiB for ten minutes (now {{ $value | humanize1024 }}B, limit 5Gi). At the limit it is OOM-killed and public sites drop briefly.'
+
+        # A rollout creates new pods with a restart count of 0, so it does not
+        # fire this. Critical, so it also goes by email: ntfy itself is
+        # reached through Traefik.
+        - alert: TraefikRestarted
+          # The offset comparison also works when kube-state-metrics restarted
+          # at the same time (power outage); increase() then sees a new series.
+          expr: >-
+            max by (namespace, pod) (kube_pod_container_status_restarts_total{namespace="traefik",container="traefik"})
+            > max by (namespace, pod) (kube_pod_container_status_restarts_total{namespace="traefik",container="traefik"} offset 15m)
+            or
+            sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace="traefik",container="traefik"}[15m])) > 0
+            or
+            sum by (namespace, pod) (increase(container_oom_events_total{namespace="traefik",container="traefik"}[15m])) > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: Traefik restarted or was OOM-killed
+            description: 'Traefik in pod {{ $labels.pod }} restarted or was OOM-killed in the last 15 minutes. See the reason with: kubectl -n traefik describe pod {{ $labels.pod }}'

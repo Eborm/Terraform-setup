@@ -577,6 +577,28 @@ resource "helm_release" "traefik" {
           }
         },
 
+        # For Immich only: a page load or quick reload has up to 8 API calls in
+        # flight through Coraza (measured 2026-12-16), plus some headroom. Its
+        # static files and images skip Coraza (immich-static, immich-media).
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-inflight-immich"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            inFlightReq = {
+              amount = 10
+              sourceCriterion = {
+                requestHost = true
+              }
+            }
+          }
+        },
+
         # The middlewares the Ingress annotations reference: the in-flight cap
         # first, then Coraza.
         {
@@ -630,6 +652,25 @@ resource "helm_release" "traefik" {
             chain = {
               middlewares = [
                 { name = "coraza-inflight-downtify" },
+                { name = "coraza-waf-plugin" }
+              ]
+            }
+          }
+        },
+
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-waf-immich"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            chain = {
+              middlewares = [
+                { name = "coraza-inflight-immich" },
                 { name = "coraza-waf-plugin" }
               ]
             }

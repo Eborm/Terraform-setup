@@ -287,8 +287,8 @@ this caused:
 
 Each Ingress carries the annotation
 `traefik.ingress.kubernetes.io/router.middlewares: traefik_coraza-waf-global@kubernetescrd`.
-New apps must include it. Grafana and Navidrome use
-`traefik_coraza-waf-busy@kubernetescrd` instead.
+New apps must include it. Grafana, Navidrome, Immich and Downtify use
+their own chains instead (see the table below).
 
 ### In-flight cap
 
@@ -301,8 +301,9 @@ requests in flight before Coraza:
 
 | Chain | In-flight cap | Used by |
 |---|---:|---|
-| `coraza-waf-global` | 5 | immich, ntfy (and test-app when enabled) |
+| `coraza-waf-global` | 5 | ntfy (and test-app when enabled) |
 | `coraza-waf-busy` | 8 | grafana, navidrome |
+| `coraza-waf-immich` | 10 | immich (a page load has up to 8 API calls in flight) |
 | `coraza-waf-downtify` | 12 | downtify (a library page load has up to 10 API calls in flight) |
 
 - Requests over the cap get HTTP 429 without reaching Coraza.
@@ -310,18 +311,19 @@ requests in flight before Coraza:
   Cloudflare edge address.
 - Traefik builds a separate counter (and a separate Coraza instance pool)
   for every router, so each cap applies per app and per Traefik pod.
-- Worst case per Traefik pod: 2 × 5 + 2 × 8 + 12 = 38 Coraza requests at
-  once (43 with test-app enabled).
+- Worst case per Traefik pod: 5 + 2 × 8 + 10 + 12 = 43 Coraza requests at
+  once (48 with test-app enabled), about 3.6 to 4.4 GiB. TraefikMemoryHigh
+  warns above 4.5 GiB.
 
 Measured on 2026-12-09: keeping 5 requests in flight to ntfy for 30 seconds
 added about 420 MiB, roughly 85–105 MiB per request. A freshly started
 Traefik pod holds about 1.6 GiB of these copies. Idle copies are freed
 within about 10 minutes (down to about 100 MiB on a pod without traffic).
 
-Traefik also has a 4 GiB memory limit, so a burst over that restarts only
+Traefik also has a 5 GiB memory limit, so a burst over that restarts only
 Traefik. The chart sets `GOMEMLIMIT` to 75% of that limit
 (`deployment.goMemLimitPercentage`), so the Go GC frees idle Coraza
-instances more eagerly as memory approaches 3 GiB. It cannot free instances
+instances more eagerly as memory approaches 3.75 GiB. It cannot free instances
 that are still handling a request.
 
 These Traefik IngressRoutes skip Coraza and have priority 1000, above
@@ -330,7 +332,8 @@ apply because they are global on the entrypoint.
 
 | IngressRoute | Host | Paths |
 |---|---|---|
-| `immich/immich-media` | immich | `/api/assets/{id}/original`, `/thumbnail`, `/video/playback`, `/video/stream/...`, `/api/download/archive`, `/api/socket.io/` |
+| `immich/immich-media` | immich | `/api/assets/{id}/original`, `/thumbnail`, `/video/playback`, `/video/stream/...`, `/api/download/archive`, `/api/socket.io/`; GET only: `/api/users/{id}/profile-image`, `/api/people/{id}/thumbnail` (login required) |
+| `immich/immich-static` | immich | GET only, public files: `/_app/immutable/...`, `/_app/version.json`, `/custom.css`, `/service-worker.js`, `/manifest.json`, icons and loading skeletons |
 | `navidrome/navidrome-stream` | navidrome | `/rest/stream`, `/rest/download`, `/rest/getCoverArt` (with or without `.view`) |
 | `monitoring/grafana-live` | grafana | `/api/live/` |
 | `ntfy/ntfy-subscribe` | ntfy | `/<topics>/json`, `/sse`, `/raw`, `/ws` (subscribe streams; publishing keeps Coraza) |

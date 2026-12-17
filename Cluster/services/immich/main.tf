@@ -656,6 +656,14 @@ resource "kubernetes_deployment_v1" "immich_server" {
     kubernetes_deployment_v1.immich_valkey,
     kubernetes_persistent_volume_claim_v1.immich_media
   ]
+
+  # `kubectl rollout restart` sets this annotation. Ignoring it means a
+  # manual restart causes no drift and no second restart on the next apply.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["kubectl.kubernetes.io/restartedAt"],
+    ]
+  }
 }
 
 # Immich machine learning
@@ -781,7 +789,7 @@ resource "kubernetes_ingress_v1" "immich" {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
       "traefik.ingress.kubernetes.io/router.tls"         = "true"
       # Coraza is attached per router, not on the entrypoint: every new Ingress must include this line.
-      "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-global@kubernetescrd"
+      "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-immich@kubernetescrd"
     }
   }
 
@@ -841,7 +849,9 @@ resource "kubernetes_service_v1" "immich_machine_learning" {
 # Immich media and WebSocket routes, without Coraza. The Coraza plugin makes
 # Traefik buffer each whole response in memory (video previews pushed it past
 # 9 GiB) and cannot hand over a connection for a WebSocket upgrade
-# (/api/socket.io returned 500). cloudflare-only and crowdsec-bouncer still
+# (/api/socket.io returned 500). Profile and face images are here because a
+# page loads many at once, which the in-flight cap answered with 429s; Immich
+# still requires a login for them. cloudflare-only and crowdsec-bouncer still
 # apply: they are global on the websecure entrypoint. Paths are from
 # Immich v3.4.2; check them when upgrading Immich.
 resource "kubernetes_manifest" "immich_media_route" {
@@ -864,6 +874,7 @@ resource "kubernetes_manifest" "immich_media_route" {
             "Host(`${var.hostname}`) && PathRegexp(`^/api/assets/[^/]+/(original|thumbnail|video/playback|video/stream/.+)$`)",
             "Host(`${var.hostname}`) && Path(`/api/download/archive`)",
             "Host(`${var.hostname}`) && PathPrefix(`/api/socket.io/`)",
+            "Host(`${var.hostname}`) && Method(`GET`) && PathRegexp(`^/api/(users/[^/]+/profile-image|people/[^/]+/thumbnail)$`)",
           ])
 
           # Above the Ingress router, whose priority is the length of its rule.
@@ -886,4 +897,53 @@ resource "kubernetes_manifest" "immich_media_route" {
   depends_on = [
     kubernetes_deployment_v1.immich_server
   ]
+}
+
+# Immich's static web app files, without Coraza. A full page load fetches
+# 120+ of these at once, which the in-flight cap answered with 429s, leaving
+# the page stuck loading (2026-12-15). All are public by design: Immich serves
+# them without a login, because the login page needs them too.
+# - /_app/immutable/...: the web app's JS, CSS, fonts and images. The pattern
+#   allows one file name with a known extension and no further slash.
+# - /_app/version.json: polled by open tabs to detect a new version
+# - /custom.css: the custom CSS from the admin settings
+# - service worker, manifest, icons and loading skeletons
+# Only GET. The page itself and all of /api stay on the Ingress with Coraza.
+# cloudflare-only and crowdsec-bouncer still apply: they are global on the
+# websecure entrypoint. Paths are from Immich v3.4.2; check them when
+# upgrading Immich.
+resource "kubernetes_manifest" "immich_static_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+
+    metadata = {
+      name      = "immich-static"
+      namespace = kubernetes_namespace_v1.immich.metadata[0].name
+    }
+
+    spec = {
+      entryPoints = ["websecure"]
+
+      routes = [
+        {
+          kind  = "Rule"
+          match = "Host(`${var.hostname}`) && Method(`GET`) && (PathRegexp(`^/_app/immutable/(assets|chunks|entry|nodes|workers)/[A-Za-z0-9_.-]+[.](js|css|ttf|woff2|svg|png|jpg|webp|avif)$`) || PathRegexp(`^/(_app/version[.]json|custom[.]css|service-worker[.]js|manifest[.]json|favicon[.]ico|icon[.]svg|apple-icon-180[.]png|manifest-icon-(192|512)[.]maskable[.]png|(dark|light)_skeleton[.]png)$`))"
+
+          # Above the Ingress router, whose priority is the length of its rule.
+          priority = 1000
+
+          services = [
+            {
+              name = kubernetes_service_v1.immich_server.metadata[0].name
+              port = 2283
+            },
+          ]
+        },
+      ]
+
+      # Same default certificate as the Ingress.
+      tls = {}
+    }
+  }
 }

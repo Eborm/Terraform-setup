@@ -207,6 +207,13 @@ The rule resource has:
 | NodeHighCPU | CPU utilization above 90% | 15m | warning |
 | NodeHighMemory | Memory utilization above 90% | 15m | warning |
 
+### Traefik
+
+| Alert | Condition | Duration | Severity |
+|---|---|---:|---|
+| TraefikMemoryHigh | Resident memory of a pod above 4.5 GiB (limit 5Gi) | 10m | warning |
+| TraefikRestarted | The container restarted or was OOM-killed in the last 15 minutes | none | critical |
+
 These are the rules currently present in the supplied
 `prometheus-rules/config-chart/values.yaml`.
 
