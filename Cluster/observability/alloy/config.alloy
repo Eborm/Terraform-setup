@@ -29,7 +29,19 @@ discovery.relabel "pod_logs" {
 
 loki.source.kubernetes "pods" {
   targets    = discovery.relabel.pod_logs.output
+  forward_to = [loki.process.mask_secrets.receiver]
+}
+
+// Masks the iSCSI CHAP secret by its key (chapSecret, chapPassword and their
+// Peer/In variants). Covers "key":"value", the same with escaped quotes,
+// key: value and key:"name" value:"value".
+loki.process "mask_secrets" {
   forward_to = [loki.write.default.receiver]
+
+  stage.replace {
+    expression = `(?i)chap(?:peer)?(?:secret|password)(?:in)?(?:\\*"\s+value|\\*"?)\s*[:=]\s*(?:\\*"(.*?)(?:\\*"|$)|([^\s,"\\\]})]+))`
+    replace    = "<masked>"
+  }
 }
 
 loki.write "default" {

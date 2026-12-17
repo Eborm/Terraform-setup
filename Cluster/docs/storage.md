@@ -54,6 +54,28 @@ selects the CrowdSec post-renderer.
 
 The default is Bash. Native Windows users can select PowerShell 7.
 
+It changes two things the chart has no value for:
+
+- The node pods' `/etc/iscsi` hostPath type becomes `DirectoryOrCreate`.
+- The log level of `csi-provisioner` goes from 5 to 2, and of
+  `csi-attacher` from 5 to 4. Both log the StorageClass parameters or the
+  volume attributes, which include the CHAP secret: csi-provisioner from
+  level 3, csi-attacher at level 5. Do not raise them, also not for
+  debugging. Errors are still logged, and the driver logs every call
+  without its parameters (`logLevel` 4). Keep that at 4 too: at 5 the
+  driver logs requests that contain the secret.
+
+kube-controller-manager logs the volume attributes as well, when a pod
+moves to another node while its iSCSI volume is still attached to the old
+one (`Multi-Attach error`). Its log level does not change that. It stops
+only when the secret is no longer in the PersistentVolume.
+
+Alloy therefore masks the value before it sends logs to Loki
+(`loki.process "mask_secrets"` in `observability/alloy/config.alloy`). It
+matches the parameter names, not the secret. `kubectl logs` still shows
+the original line. Use only letters and digits in the CHAP secret: in the
+unquoted form the rule stops at a comma, space or bracket.
+
 The Terraform default chart version in the uploaded configuration
 is 1.4.0. Earlier deployment notes recorded 1.3.0 as the live
 driver version. Verify the actual Helm release before upgrades.

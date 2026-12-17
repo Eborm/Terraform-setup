@@ -42,14 +42,21 @@ resource "helm_release" "truenas_csi" {
 
   postrender = {
     binary_path = var.postrender_runtime == "pwsh" ? "pwsh" : "bash"
+
+    # The last two arguments are the log levels of csi-provisioner and
+    # csi-attacher. Above 2 and 4 they log the CHAP secret.
     args = var.postrender_runtime == "pwsh" ? [
       "-NoLogo",
       "-NoProfile",
       "-NonInteractive",
       "-File",
-      "${path.module}/postrender-truenas-csi.ps1"
+      "${path.module}/postrender-truenas-csi.ps1",
+      "2",
+      "4"
       ] : [
-      "${path.module}/postrender-truenas-csi.sh"
+      "${path.module}/postrender-truenas-csi.sh",
+      "2",
+      "4"
     ]
   }
 
