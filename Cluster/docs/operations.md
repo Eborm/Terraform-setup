@@ -390,6 +390,18 @@ been on a persistent iSCSI volume since then.
   .177) and replace the local `talosconfig`. Leave both alone until every
   node has a DHCP reservation. Then review and apply that plan by itself.
   Until then, apply Infrastructure changes with `-target=module.proxmox`.
+- **On or after 2026-12-31: delete the old grafana-data NFS volume.**
+  Grafana moved to iSCSI (`grafana-data-iscsi`) on 2026-12-17; the NFS
+  volume is only a backup. First check that Grafana has run without
+  problems. Then:
+  1. Remove the `grafana_data` claim from
+     `observability/grafana/main.tf`. The plan must destroy only the
+     `grafana-data` claim.
+  2. After the apply, the PV is Released and its data still exists
+     (Retain). Delete the PV
+     `pvc-5a6d358c-2adb-402c-a97b-abe19949a8d1`, then the dataset with
+     the same name under `Storage/k8s/nfs` on TrueNAS.
+  3. Remove the old volume from `storage.md` and `observability.md`.
 
 ## Release and configuration changes
 

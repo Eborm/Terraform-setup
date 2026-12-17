@@ -138,7 +138,8 @@ The `truenas-iscsi` class creates a ZVOL per volume under
 
 | Application | PVC | Capacity | Access mode |
 |---|---|---:|---|
-| Grafana | grafana-data | 5 GiB | RWX |
+| Grafana | grafana-data-iscsi (iSCSI) | 5 GiB | RWO |
+| Grafana (old, unused backup until 2026-12-31) | grafana-data | 5 GiB | RWX |
 | ntfy | ntfy-data | 2 GiB | RWX |
 | CrowdSec | chart-managed data PVC | 1 GiB | RWO |
 | CrowdSec | chart-managed config PVC | 100 MiB | RWO |
@@ -148,6 +149,9 @@ The `truenas-iscsi` class creates a ZVOL per volume under
 Prometheus and Alertmanager get their PVCs from the operator
 (`storage.volumeClaimTemplate`). Their StatefulSets keep the PVCs when
 the pods or the custom resources are deleted.
+
+To move an app to another volume or StorageClass, use the
+[PVC migration runbook](runbooks/pvc-migration/README.md).
 
 ## NFS permissions
 
@@ -161,8 +165,10 @@ with the dataset permissions.
 
 ntfy currently runs as UID/GID 1000.
 
-Grafana uses its existing claim and disables the Helm chart's
-init-chown-data behavior.
+Grafana has been on iSCSI since 2026-12-17. Its files on the old NFS
+volume belong to UID 0 and GID 472; on the new volume they belong to
+UID/GID 472, the user Grafana runs as. The Helm chart's init-chown-data
+behavior stays disabled, because `fsGroup: 472` is enough.
 
 Verify actual dataset ownership and ACLs before changing application
 UIDs or GIDs.

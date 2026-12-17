@@ -28,7 +28,7 @@ variable "admin_password" {
 variable "storage_class_name" {
   description = "StorageClass used for Grafana persistent storage"
   type        = string
-  default     = "truenas-nfs"
+  default     = "truenas-iscsi"
 }
 
 variable "storage_size" {

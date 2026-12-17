@@ -1,0 +1,68 @@
+# Template, not managed by Terraform. Filled in with envsubst: see README.md.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pvc-migration
+  namespace: ${NAMESPACE}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      # Never the app's own labels: its Service and NetworkPolicy select on them.
+      labels:
+        app.kubernetes.io/name: pvc-migration
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The IDs the app runs as.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: ${APP_UID}
+        runAsGroup: ${APP_GID}
+        fsGroup: ${APP_GID}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: copy
+          # Official image; its standard library includes SQLite.
+          image: docker.io/library/python:3.14.11-alpine3.25@sha256:f7fe79c2ed17558835aaeeaa1a5236a14834ce5341bd1ef89d93646b9feaa7b3
+          command: ["python3", "-I", "-u", "/script/copy.py"]
+          env:
+            - name: SQLITE_FILES
+              value: "${SQLITE_FILES}"
+            # "true" ERASES the target volume first.
+            - name: FORCE
+              value: "${FORCE}"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: script
+              mountPath: /script
+              readOnly: true
+            - name: old
+              mountPath: /old
+              readOnly: true
+            - name: new
+              mountPath: /new
+      volumes:
+        - name: script
+          configMap:
+            name: pvc-migration-script
+        - name: old
+          persistentVolumeClaim:
+            claimName: ${SOURCE_PVC}
+            readOnly: true
+        - name: new
+          persistentVolumeClaim:
+            claimName: ${TARGET_PVC}

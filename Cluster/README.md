@@ -75,6 +75,7 @@ Cluster/
 - [Networking](docs/networking.md)
 - [Security](docs/security.md)
 - [Storage](docs/storage.md)
+- [Runbook: moving data to another PVC](docs/runbooks/pvc-migration/README.md)
 - [Observability](docs/observability.md)
 - [Services](docs/services.md)
 - [Operations](docs/operations.md)

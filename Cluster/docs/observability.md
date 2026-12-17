@@ -397,17 +397,39 @@ The data source is not editable through the Grafana UI.
 
 ### Persistence
 
-PVC: `grafana-data`
+PVC: `grafana-data-iscsi`
 
-Capacity: 5Gi
+Capacity: 5Gi (about 60 MB used on 2026-12-17, mostly plugins)
 
-StorageClass: `truenas-nfs`
+StorageClass: `truenas-iscsi` (Retain)
 
-Access mode: `ReadWriteMany`
+Access mode: `ReadWriteOnce`
 
-Grafana uses the pre-created claim.
+Grafana uses the pre-created claim. It runs as UID/GID 472 with
+`fsGroup: 472`, and the chart's init-chown-data behavior is disabled.
 
-The chart's init-chown-data behavior is disabled.
+All state is in one SQLite database, `grafana.db`, including unified
+storage (dashboards and folders). The search index is on an emptyDir and
+is rebuilt at startup.
+
+The database uses WAL mode (`[database] wal = true`), so readers and the
+writer do not block each other. WAL is only safe on a local filesystem,
+never on NFS. While Grafana runs, recent changes can be in
+`grafana.db-wal`: a file copy must include it, or be made with Grafana
+scaled to 0.
+
+The data was on the NFS volume `grafana-data` until 2026-12-17. A
+one-time Job copied it with Grafana scaled to 0, and checked the
+checksums and `PRAGMA integrity_check`. The Job was removed from the code
+afterwards, so it cannot run again; a generic version is in the
+[PVC migration runbook](runbooks/pvc-migration/README.md). The old volume
+is kept
+unchanged as a backup until 2026-12-31 (see the follow-ups in
+`operations.md`).
+
+To go back to it, set `existingClaim` to the `grafana-data` claim and
+`wal = false` in the same change. Everything Grafana stored after the
+move is then missing.
 
 ### Dashboard provisioning
 

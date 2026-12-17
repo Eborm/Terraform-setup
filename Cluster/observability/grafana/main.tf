@@ -83,7 +83,7 @@ resource "helm_release" "grafana" {
       persistence = {
         enabled       = true
         type          = "pvc"
-        existingClaim = kubernetes_persistent_volume_claim_v1.grafana_data.metadata[0].name
+        existingClaim = kubernetes_persistent_volume_claim_v1.grafana_data_iscsi.metadata[0].name
       }
 
       initChownData = {
@@ -111,6 +111,12 @@ resource "helm_release" "grafana" {
         server = {
           domain   = var.hostname
           root_url = "https://${var.hostname}"
+        }
+
+        # Readers and the writer no longer block each other. Only safe on a
+        # local filesystem: set this to false before moving back to NFS.
+        database = {
+          wal = true
         }
       }
 
@@ -165,6 +171,28 @@ resource "helm_release" "grafana" {
   ]
 }
 
+# SQLite needs reliable file locking and fsync, so the data lives on an iSCSI
+# block volume, not on NFS. The StorageClass keeps the volume (Retain).
+resource "kubernetes_persistent_volume_claim_v1" "grafana_data_iscsi" {
+  metadata {
+    name      = "grafana-data-iscsi"
+    namespace = var.namespace
+  }
+
+  spec {
+    access_modes       = ["ReadWriteOnce"]
+    storage_class_name = var.storage_class_name
+
+    resources {
+      requests = {
+        storage = var.storage_size
+      }
+    }
+  }
+}
+
+# Old NFS volume, kept as a backup after the move to iSCSI. Grafana no longer
+# uses it. Delete after 2026-12-31 (docs/operations.md, Follow-ups).
 resource "kubernetes_persistent_volume_claim_v1" "grafana_data" {
   metadata {
     name      = "grafana-data"
@@ -174,11 +202,11 @@ resource "kubernetes_persistent_volume_claim_v1" "grafana_data" {
   spec {
     access_modes = ["ReadWriteMany"]
 
-    storage_class_name = var.storage_class_name
+    storage_class_name = "truenas-nfs"
 
     resources {
       requests = {
-        storage = var.storage_size
+        storage = "5Gi"
       }
     }
   }
