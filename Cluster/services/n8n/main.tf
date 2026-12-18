@@ -483,14 +483,6 @@ resource "kubernetes_deployment_v1" "n8n" {
             value = var.timezone
           }
 
-          # Lets Code nodes open TCP connections, for Minecraft RCON. The
-          # network policy decides where to: only RCON in the cluster and
-          # HTTPS on the internet.
-          env {
-            name  = "NODE_FUNCTION_ALLOW_BUILTIN"
-            value = "net"
-          }
-
           # The launcher idles at a few MiB; each Code node task starts a
           # runner process.
           resources {
@@ -517,6 +509,21 @@ resource "kubernetes_deployment_v1" "n8n" {
           volume_mount {
             name       = "runner-tmp"
             mount_path = "/tmp"
+          }
+
+          volume_mount {
+            name       = "runner-config"
+            mount_path = "/etc/n8n-task-runners.json"
+            sub_path   = "n8n-task-runners.json"
+            read_only  = true
+          }
+        }
+
+        volume {
+          name = "runner-config"
+
+          config_map {
+            name = kubernetes_config_map_v1.runner_config.metadata[0].name
           }
         }
 
@@ -636,3 +643,90 @@ resource "kubernetes_ingress_v1" "n8n" {
     }
   }
 }
+
+# The runner image's own launcher config, with one change: Code nodes may also
+# use the "net" module, for Minecraft RCON. The launcher ignores this setting
+# as a container environment variable. The network policy still decides where
+# connections can go: only RCON in the cluster and HTTPS on the internet.
+# Copied from n8nio/runners:3.5.6; compare it after every n8n upgrade.
+locals {
+  runner_config = {
+    "task-runners" = [
+      {
+        "runner-type" = "javascript"
+        "workdir"     = "/home/runner"
+        "command"     = "/usr/local/bin/node"
+        "args" = [
+          "--disallow-code-generation-from-strings",
+          "--disable-proto=delete",
+          "--no-experimental-webstorage",
+          "/opt/runners/task-runner-javascript/dist/start.js",
+        ]
+        "health-check-server-port" = "5681"
+        "allowed-env" = [
+          "PATH",
+          "GENERIC_TIMEZONE",
+          "NODE_OPTIONS",
+          "NODE_PATH",
+          "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT",
+          "N8N_RUNNERS_GRACEFUL_SHUTDOWN_TIMEOUT",
+          "N8N_RUNNERS_SHUTDOWN_FORCE_KILL_MARGIN",
+          "N8N_RUNNERS_TASK_TIMEOUT",
+          "N8N_RUNNERS_MAX_CONCURRENCY",
+          "N8N_SENTRY_DSN",
+          "N8N_VERSION",
+          "ENVIRONMENT",
+          "DEPLOYMENT_NAME",
+          "HOME",
+        ]
+        "env-overrides" = {
+          "NODE_FUNCTION_ALLOW_BUILTIN"          = "crypto,net"
+          "NODE_FUNCTION_ALLOW_EXTERNAL"         = "moment"
+          "N8N_RUNNERS_HEALTH_CHECK_SERVER_HOST" = "0.0.0.0"
+        }
+      },
+      {
+        "runner-type" = "python"
+        "workdir"     = "/home/runner"
+        "command"     = "/opt/runners/task-runner-python/.venv/bin/python"
+        "args" = [
+          "-I",
+          "-B",
+          "-X",
+          "disable_remote_debug",
+          "-m",
+          "src.main",
+        ]
+        "health-check-server-port" = "5682"
+        "allowed-env" = [
+          "PATH",
+          "N8N_RUNNERS_LAUNCHER_LOG_LEVEL",
+          "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT",
+          "N8N_RUNNERS_GRACEFUL_SHUTDOWN_TIMEOUT",
+          "N8N_RUNNERS_TASK_TIMEOUT",
+          "N8N_RUNNERS_MAX_CONCURRENCY",
+          "N8N_SENTRY_DSN",
+          "N8N_VERSION",
+          "ENVIRONMENT",
+          "DEPLOYMENT_NAME",
+        ]
+        "env-overrides" = {
+          "N8N_RUNNERS_STDLIB_ALLOW"   = ""
+          "N8N_RUNNERS_EXTERNAL_ALLOW" = ""
+        }
+      },
+    ]
+  }
+}
+
+resource "kubernetes_config_map_v1" "runner_config" {
+  metadata {
+    name      = "n8n-task-runners"
+    namespace = kubernetes_namespace_v1.n8n.metadata[0].name
+  }
+
+  data = {
+    "n8n-task-runners.json" = jsonencode(local.runner_config)
+  }
+}
+
