@@ -536,7 +536,9 @@ the data volume, so it is in the volume's snapshots too. The GrimAC webhook
 URL is only in the Secret.
 
 Player names, addresses and chat are in the server log, and so in Loki for
-7 days.
+7 days. That includes private messages (`/msg`, `/tell`, `/w`): the server
+logs every command, and the Grafana dashboard shows them in their own panel.
+Tell the players that admins can read them.
 
 Paper stops fixing a Minecraft version soon after newer ones are out (26.2:
 2026-11-03). Upgrade before that happens to 26.3.

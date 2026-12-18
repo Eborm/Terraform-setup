@@ -258,6 +258,13 @@ module "netpol_minecraft" {
       from_namespace  = module.n8n.namespace
       from_pod_labels = { "app.kubernetes.io/name" = "n8n" }
     },
+    {
+      name            = "minecraft-metrics-from-prometheus"
+      port            = 9150
+      pod_labels      = { "app.kubernetes.io/name" = "minecraft" }
+      from_namespace  = local.monitoring_namespace
+      from_pod_labels = local.monitoring_pods.prometheus
+    },
   ]
 
   # HTTPS only: plugin and Paper downloads, Mojang and Xbox logins, the

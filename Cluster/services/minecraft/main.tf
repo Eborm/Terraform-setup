@@ -21,6 +21,7 @@ locals {
     java    = 25565
     bedrock = 19132
     voice   = 24454
+    metrics = 9150
   }
 
   # The complete list: prepare.sh removes every other jar. All except
@@ -549,6 +550,47 @@ resource "kubernetes_deployment_v1" "minecraft" {
           }
         }
 
+        # Asks the server for its status, like a client does, and gives the
+        # number of players to Prometheus. mc-monitor is part of the image.
+        container {
+          name              = "status-exporter"
+          image             = local.image
+          image_pull_policy = "IfNotPresent"
+          command           = ["mc-monitor", "export-for-prometheus"]
+          args = [
+            "-servers", "localhost:${local.ports.java}",
+            "-port", tostring(local.ports.metrics),
+            "-timeout", "5s",
+          ]
+
+          port {
+            name           = "metrics"
+            container_port = local.ports.metrics
+            protocol       = "TCP"
+          }
+
+          resources {
+            requests = {
+              cpu    = "10m"
+              memory = "32Mi"
+            }
+
+            limits = {
+              memory = "64Mi"
+            }
+          }
+
+          security_context {
+            allow_privilege_escalation = false
+            read_only_root_filesystem  = true
+            run_as_non_root            = true
+
+            capabilities {
+              drop = ["ALL"]
+            }
+          }
+        }
+
         volume {
           name = "data"
 
@@ -674,7 +716,7 @@ resource "kubernetes_service_v1" "game" {
   }
 }
 
-# RCON for n8n, inside the cluster only.
+# RCON (n8n) and metrics (Prometheus), inside the cluster only.
 resource "kubernetes_service_v1" "internal" {
   metadata {
     name      = "minecraft-internal"
@@ -694,6 +736,47 @@ resource "kubernetes_service_v1" "internal" {
       port        = var.rcon_port
       target_port = "rcon"
       protocol    = "TCP"
+    }
+
+    port {
+      name        = "metrics"
+      port        = local.ports.metrics
+      target_port = "metrics"
+      protocol    = "TCP"
+    }
+  }
+}
+
+resource "kubernetes_manifest" "service_monitor" {
+  manifest = {
+    apiVersion = "monitoring.coreos.com/v1"
+    kind       = "ServiceMonitor"
+
+    metadata = {
+      name      = "minecraft"
+      namespace = kubernetes_namespace_v1.minecraft.metadata[0].name
+
+      labels = {
+        # Must match serviceMonitorSelector on the Prometheus CR.
+        release = "prometheus-operator"
+      }
+    }
+
+    spec = {
+      jobLabel = "app.kubernetes.io/name"
+
+      selector = {
+        matchLabels = {
+          "app.kubernetes.io/component" = "internal"
+        }
+      }
+
+      endpoints = [
+        {
+          port     = "metrics"
+          interval = "30s"
+        }
+      ]
     }
   }
 }

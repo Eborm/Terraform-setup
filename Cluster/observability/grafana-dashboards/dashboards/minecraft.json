@@ -29,7 +29,7 @@
         "uid": "PBFA97CFB590B2093"
       },
       "gridPos": {
-        "h": 8,
+        "h": 4,
         "w": 4,
         "x": 0,
         "y": 0
@@ -88,6 +88,57 @@
     },
     {
       "id": 2,
+      "type": "stat",
+      "title": "Players online",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(minecraft_status_players_online_count{namespace=\"minecraft\"})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "-",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value"
+      }
+    },
+    {
+      "id": 3,
       "type": "timeseries",
       "title": "Memory",
       "datasource": {
@@ -129,7 +180,7 @@
       }
     },
     {
-      "id": 3,
+      "id": 4,
       "type": "timeseries",
       "title": "CPU (cores)",
       "datasource": {
@@ -162,9 +213,42 @@
       }
     },
     {
-      "id": 4,
+      "id": 5,
+      "type": "timeseries",
+      "title": "Players over time",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(minecraft_status_players_online_count{namespace=\"minecraft\"})",
+          "legendFormat": "players"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
       "type": "logs",
-      "title": "Chat",
+      "title": "General chat",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -173,7 +257,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 8
+        "y": 15
       },
       "targets": [
         {
@@ -198,7 +282,43 @@
       }
     },
     {
-      "id": 5,
+      "id": 7,
+      "type": "logs",
+      "title": "Private messages",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{namespace=\"minecraft\", container=\"minecraft\"} | regexp `INFO\\]: (?P<from>.+) issued server command: /(minecraft:)?(msg|tell|w) (?P<to>\"[^\"]+\"|\\S+) (?P<text>.+)` | text != \"\" | line_format `{{.from}} -> {{.to}}: {{.text}}`",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 8,
       "type": "logs",
       "title": "Joins and leaves",
       "datasource": {
@@ -208,8 +328,8 @@
       "gridPos": {
         "h": 9,
         "w": 12,
-        "x": 12,
-        "y": 8
+        "x": 0,
+        "y": 24
       },
       "targets": [
         {
@@ -234,7 +354,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 9,
       "type": "logs",
       "title": "Deaths",
       "datasource": {
@@ -244,8 +364,8 @@
       "gridPos": {
         "h": 9,
         "w": 12,
-        "x": 0,
-        "y": 17
+        "x": 12,
+        "y": 24
       },
       "targets": [
         {
@@ -270,7 +390,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 10,
       "type": "logs",
       "title": "GrimAC alerts",
       "datasource": {
@@ -280,8 +400,8 @@
       "gridPos": {
         "h": 9,
         "w": 12,
-        "x": 12,
-        "y": 17
+        "x": 0,
+        "y": 33
       },
       "targets": [
         {
@@ -306,7 +426,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 11,
       "type": "logs",
       "title": "Errors and warnings",
       "datasource": {
@@ -315,9 +435,9 @@
       },
       "gridPos": {
         "h": 9,
-        "w": 24,
-        "x": 0,
-        "y": 26
+        "w": 12,
+        "x": 12,
+        "y": 33
       },
       "targets": [
         {
@@ -342,7 +462,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 12,
       "type": "logs",
       "title": "Live log",
       "datasource": {
@@ -353,7 +473,7 @@
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 42
       },
       "targets": [
         {

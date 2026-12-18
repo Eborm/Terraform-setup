@@ -153,6 +153,7 @@ this public repository on purpose. The traffic does not go through Traefik.
 | 19132 UDP | Bedrock game traffic (Geyser) | internet |
 | 24454 UDP | Simple Voice Chat | internet |
 | 25575 TCP | RCON, Service `minecraft-internal` | n8n only |
+| 9150 TCP | player count (container `status-exporter`), Service `minecraft-internal` | Prometheus only |
 
 - Survival, hard, 50 players, no whitelist, online mode. View distance 8,
   simulation distance 4.

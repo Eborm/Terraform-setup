@@ -478,8 +478,9 @@ Current dashboard files:
 - `kubernetes-persistent-storage.json`
 - `prometheus-target-health.json`
 - `talos-node-details.json`
-- `minecraft.json` (public port, memory, CPU and the server log split into
-  chat, joins, deaths, GrimAC alerts and errors)
+- `minecraft.json` (public port, players online, memory, CPU and the server
+  log split into general chat, private messages, joins, deaths, GrimAC
+  alerts and errors)
 
 The sidecar provider does not allow UI updates and watches
 ConfigMaps for changes.
