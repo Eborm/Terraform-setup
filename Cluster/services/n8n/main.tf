@@ -483,6 +483,14 @@ resource "kubernetes_deployment_v1" "n8n" {
             value = var.timezone
           }
 
+          # Lets Code nodes open TCP connections, for Minecraft RCON. The
+          # network policy decides where to: only RCON in the cluster and
+          # HTTPS on the internet.
+          env {
+            name  = "NODE_FUNCTION_ALLOW_BUILTIN"
+            value = "net"
+          }
+
           # The launcher idles at a few MiB; each Code node task starts a
           # runner process.
           resources {
