@@ -13,11 +13,6 @@ variable "immich_media_path" {
   type        = string
 }
 
-variable "immich_postgres_path" {
-  description = "Existing TrueNAS dataset for Immich PostgreSQL."
-  type        = string
-}
-
 variable "db_password" {
   description = "Password for the Immich PostgreSQL database."
   type        = string
@@ -50,12 +45,6 @@ variable "gid" {
   description = "GID used by Immich and PostgreSQL containers."
   type        = number
   default     = 3000
-}
-
-variable "postgres_on_iscsi" {
-  description = "Run PostgreSQL on an iSCSI volume from TrueNAS instead of the NFS dataset. Switching starts PostgreSQL on an EMPTY volume: dump first, restore after."
-  type        = bool
-  default     = false
 }
 
 variable "postgres_iscsi_size" {

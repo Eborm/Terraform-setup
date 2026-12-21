@@ -305,12 +305,6 @@ variable "immich_media_path" {
   default     = "/mnt/Storage/Immich"
 }
 
-variable "immich_postgres_path" {
-  description = "Existing TrueNAS dataset for Immich PostgreSQL."
-  type        = string
-  default     = "/mnt/Storage/immich-postgres"
-}
-
 variable "immich_db_password" {
   description = "Immich PostgreSQL password."
   type        = string

@@ -55,38 +55,10 @@ resource "kubernetes_persistent_volume_v1" "immich_media" {
   }
 }
 
-# Existing TrueNAS PostgreSQL dataset
-resource "kubernetes_persistent_volume_v1" "immich_postgres" {
-  metadata {
-    name = "immich-postgres"
-  }
-
-  spec {
-    capacity = {
-      storage = "100Gi"
-    }
-
-    access_modes                     = ["ReadWriteOnce"]
-    persistent_volume_reclaim_policy = "Retain"
-    storage_class_name               = ""
-
-    mount_options = ["nfsvers=4.1"]
-
-    persistent_volume_source {
-      nfs {
-        server = var.storage_server_ip
-        path   = var.immich_postgres_path
-      }
-    }
-  }
-}
-
-# PostgreSQL on an iSCSI volume from TrueNAS (see var.postgres_on_iscsi).
-# Immich does not support its database on a network share like NFS; iSCSI is a
-# block device that the node formats and mounts like a local disk.
+# PostgreSQL on an iSCSI volume from TrueNAS. Immich does not support its
+# database on a network share like NFS; iSCSI is a block device that the node
+# formats and mounts like a local disk.
 resource "kubernetes_persistent_volume_claim_v1" "immich_postgres_iscsi" {
-  count = var.postgres_on_iscsi ? 1 : 0
-
   metadata {
     name      = "immich-postgres-iscsi"
     namespace = kubernetes_namespace_v1.immich.metadata[0].name
@@ -118,25 +90,6 @@ resource "kubernetes_persistent_volume_claim_v1" "immich_media" {
     resources {
       requests = {
         storage = "1Ti"
-      }
-    }
-  }
-}
-
-resource "kubernetes_persistent_volume_claim_v1" "immich_postgres" {
-  metadata {
-    name      = "immich-postgres"
-    namespace = kubernetes_namespace_v1.immich.metadata[0].name
-  }
-
-  spec {
-    access_modes       = ["ReadWriteOnce"]
-    storage_class_name = ""
-    volume_name        = kubernetes_persistent_volume_v1.immich_postgres.metadata[0].name
-
-    resources {
-      requests = {
-        storage = "100Gi"
       }
     }
   }
@@ -231,15 +184,10 @@ resource "kubernetes_deployment_v1" "immich_postgres" {
           }
 
           # An ext4 volume has a lost+found directory in its root, and initdb
-          # needs an empty directory, so the data goes in a subdirectory. The NFS
-          # volume keeps its original layout (data at the volume root).
-          dynamic "env" {
-            for_each = var.postgres_on_iscsi ? ["pgdata"] : []
-
-            content {
-              name  = "PGDATA"
-              value = "/var/lib/postgresql/data/pgdata"
-            }
+          # needs an empty directory, so the data goes in a subdirectory.
+          env {
+            name  = "PGDATA"
+            value = "/var/lib/postgresql/data/pgdata"
           }
 
           resources {
@@ -306,11 +254,7 @@ resource "kubernetes_deployment_v1" "immich_postgres" {
           name = "postgres"
 
           persistent_volume_claim {
-            claim_name = (
-              var.postgres_on_iscsi
-              ? kubernetes_persistent_volume_claim_v1.immich_postgres_iscsi[0].metadata[0].name
-              : kubernetes_persistent_volume_claim_v1.immich_postgres.metadata[0].name
-            )
+            claim_name = kubernetes_persistent_volume_claim_v1.immich_postgres_iscsi.metadata[0].name
           }
         }
       }
@@ -319,7 +263,6 @@ resource "kubernetes_deployment_v1" "immich_postgres" {
 
   depends_on = [
     kubernetes_secret_v1.immich_database,
-    kubernetes_persistent_volume_claim_v1.immich_postgres,
     kubernetes_persistent_volume_claim_v1.immich_postgres_iscsi
   ]
 }
@@ -947,3 +890,10 @@ resource "kubernetes_manifest" "immich_static_route" {
     }
   }
 }
+
+# The iSCSI PVC had count = 1 while the NFS fallback still existed.
+moved {
+  from = kubernetes_persistent_volume_claim_v1.immich_postgres_iscsi[0]
+  to   = kubernetes_persistent_volume_claim_v1.immich_postgres_iscsi
+}
+

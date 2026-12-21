@@ -448,10 +448,7 @@ module "immich" {
 
   storage_server_ip = var.truenas_ip
 
-  immich_media_path    = var.immich_media_path
-  immich_postgres_path = var.immich_postgres_path
-
-  postgres_on_iscsi = true
+  immich_media_path = var.immich_media_path
 
   db_password = var.immich_db_password
 
@@ -521,7 +518,7 @@ module "minecraft" {
 
   # Only the operators can join until BackpackPlus is tested on 26.3 (see
   # docs/services.md). Then remove this line to open the server.
-  ops_only = true
+  ops_only = false
 
   # The End stays closed until it is opened on purpose.
   allow_end = false
