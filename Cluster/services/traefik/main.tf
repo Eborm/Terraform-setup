@@ -534,8 +534,8 @@ resource "helm_release" "traefik" {
           }
         },
 
-        # For apps that send several requests at once in normal use: Grafana
-        # dashboards (panel queries, peak 8) and Navidrome clients (peak 7).
+        # For apps that send several requests at once in normal use:
+        # Navidrome clients (peak 7).
         {
           apiVersion = "traefik.io/v1alpha1"
           kind       = "Middleware"
@@ -548,6 +548,29 @@ resource "helm_release" "traefik" {
           spec = {
             inFlightReq = {
               amount = 8
+              sourceCriterion = {
+                requestHost = true
+              }
+            }
+          }
+        },
+
+        # For Grafana only: a dashboard sends one query per panel plus its own
+        # API calls at once (the Minecraft dashboard has 12 panels). From far
+        # away each request stays in flight longer, so 8 was too few: 429s
+        # from Spain on 2026-12-20.
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-inflight-grafana"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            inFlightReq = {
+              amount = 24
               sourceCriterion = {
                 requestHost = true
               }
@@ -633,6 +656,25 @@ resource "helm_release" "traefik" {
             chain = {
               middlewares = [
                 { name = "coraza-inflight-busy" },
+                { name = "coraza-waf-plugin" }
+              ]
+            }
+          }
+        },
+
+        {
+          apiVersion = "traefik.io/v1alpha1"
+          kind       = "Middleware"
+
+          metadata = {
+            name      = "coraza-waf-grafana"
+            namespace = "{{ .Release.Namespace }}"
+          }
+
+          spec = {
+            chain = {
+              middlewares = [
+                { name = "coraza-inflight-grafana" },
                 { name = "coraza-waf-plugin" }
               ]
             }

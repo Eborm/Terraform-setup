@@ -99,7 +99,7 @@ resource "helm_release" "grafana" {
           "traefik.ingress.kubernetes.io/router.tls"         = "true"
           # Coraza is attached per router, not on the entrypoint: every new Ingress must include this line.
           # The busy variant allows 8 requests in flight instead of 5 (dashboards send many queries at once).
-          "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-busy@kubernetescrd"
+          "traefik.ingress.kubernetes.io/router.middlewares" = "traefik_coraza-waf-grafana@kubernetescrd"
         }
 
         hosts    = [var.hostname]

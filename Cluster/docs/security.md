@@ -302,7 +302,8 @@ requests in flight before Coraza:
 | Chain | In-flight cap | Used by |
 |---|---:|---|
 | `coraza-waf-global` | 5 | ntfy (and test-app when enabled) |
-| `coraza-waf-busy` | 8 | grafana, navidrome |
+| `coraza-waf-busy` | 8 | navidrome |
+| `coraza-waf-grafana` | 24 | grafana (a dashboard sends one query per panel at once; 8 gave 429s from abroad) |
 | `coraza-waf-immich` | 10 | immich (a page load has up to 8 API calls in flight) |
 | `coraza-waf-downtify` | 12 | downtify (a library page load has up to 10 API calls in flight) |
 
