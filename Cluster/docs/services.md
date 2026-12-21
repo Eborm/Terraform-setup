@@ -212,6 +212,14 @@ The volume also holds the empty test world from before Terralith
 (2026-12-17): the world folder without `_terralith` in its name. It can be
 deleted.
 
+The End is closed (`allow_end = false` in `main.tf`): end portals do
+nothing. Set it to true and apply to open it; that restarts the server.
+
+Keep inventory is per player: BetterKeepInventory keeps items and XP only for
+players with the LuckPerms permission `betterkeepinventory.keep`, for example
+`/lp user <name> permission set betterkeepinventory.keep true`. The game rule
+`keep_inventory` must stay false, or it applies to everyone.
+
 ### Operators and bans
 
 `minecraft_ops` in `secrets.auto.tfvars` is added to `ops.json` at every start. Removing a name

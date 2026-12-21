@@ -523,6 +523,9 @@ module "minecraft" {
   # docs/services.md). Then remove this line to open the server.
   ops_only = true
 
+  # The End stays closed until it is opened on purpose.
+  allow_end = false
+
   public_hostname  = var.minecraft_hostname
   load_balancer_ip = local.minecraft_ip
   nodes            = ["talos-odh-c30", "talos-vwp-9t2"]

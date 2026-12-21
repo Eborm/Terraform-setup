@@ -55,6 +55,12 @@ variable "ops" {
   default     = []
 }
 
+variable "allow_end" {
+  description = "Whether players can enter the End. Changing it restarts the server."
+  type        = bool
+  default     = true
+}
+
 variable "ops_only" {
   description = "true turns the whitelist on with only the operators on it, to test before opening the server. Players who were added to the whitelist in the game can join too."
   type        = bool

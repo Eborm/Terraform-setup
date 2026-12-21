@@ -113,6 +113,13 @@ locals {
       checksum = "765716c9a0ed202420230058334e4707caba4a590ec0dc19e7a434babd4786e33ea71b7feb5f53297c6fed3d5d80704b06e1e7f413c135a8c99d65f05aea1ec7"
       url      = "https://cdn.modrinth.com/data/QHYUJ5Ea/versions/KVAA16Qo/FasterMinecarts-1.0.jar"
     }
+    # Keep inventory only for players with the betterkeepinventory.keep
+    # permission (granted with LuckPerms); see keep_inventory_config.
+    BetterKeepInventory = {
+      version  = "2.1.1"
+      checksum = "45e3905d0e68df33dc921857477dc2ab3af04c7bc8bb61642d2397c224086f9e34345d957d8182c86de9488e507ec5f71ca23a9d1564954fd85e58227f11f968"
+      url      = "https://cdn.modrinth.com/data/AJP9kwFS/versions/I31QOgfP/BetterKeepInventory-paper-2.1.1.jar"
+    }
     # Paper Attribute Swap Fix: the renamed "Fiojf's Attribute Swap Fix" (FAF)
     # of the old server (same Modrinth project and GitHub account).
     PASF = {
@@ -137,9 +144,37 @@ locals {
     }
   }
 
+  # Applied by the image to the server's own files at every start.
+  patches = {
+    "allow-end.json" = jsonencode({
+      file = "/data/bukkit.yml"
+      ops = [{
+        "$set" = {
+          path         = "$.settings.allow-end"
+          value        = var.allow_end
+          "value-type" = "bool"
+        }
+      }]
+    })
+  }
+
   # The old server's value; the plugin's default is 1.2 and the game's 0.4.
   faster_minecarts_config = yamlencode({
     "max-speed" = 4.8
+  })
+
+  # Players with betterkeepinventory.keep keep items and XP on every death;
+  # everyone else drops them. The keep_inventory game rule must stay false,
+  # or it applies to everyone.
+  keep_inventory_config = yamlencode({
+    "require-permission"            = true
+    "keep-on-player-death"          = true
+    "keep-on-natural-death"         = true
+    "keep-on-mob-death"             = true
+    "keep-on-suicide"               = true
+    "keep-inventory-items-on-death" = true
+    "keep-exp-on-death"             = 1.0
+    "worlds"                        = {}
   })
 
   # GrimAC's complete discord.yml (2.3.74 defaults), so the webhook URL comes
@@ -232,6 +267,26 @@ resource "kubernetes_secret_v1" "minecraft" {
   data_wo_revision = local.secret_revision
 }
 
+resource "kubernetes_config_map_v1" "patches" {
+  metadata {
+    name      = "minecraft-patches"
+    namespace = kubernetes_namespace_v1.minecraft.metadata[0].name
+  }
+
+  data = local.patches
+}
+
+resource "kubernetes_config_map_v1" "keep_inventory" {
+  metadata {
+    name      = "minecraft-keep-inventory"
+    namespace = kubernetes_namespace_v1.minecraft.metadata[0].name
+  }
+
+  data = {
+    "config.yml" = local.keep_inventory_config
+  }
+}
+
 resource "kubernetes_config_map_v1" "faster_minecarts" {
   metadata {
     name      = "minecraft-faster-minecarts"
@@ -297,7 +352,9 @@ resource "kubernetes_deployment_v1" "minecraft" {
         # Both are mounted with subPath or read from the environment, so a
         # change does not reach a running pod. It rolls the pod instead.
         annotations = {
+          "checksum/patches"          = sha256(jsonencode(local.patches))
           "checksum/faster-minecarts" = sha256(local.faster_minecarts_config)
+          "checksum/keep-inventory"   = sha256(local.keep_inventory_config)
           "checksum/secrets"          = tostring(local.secret_revision)
         }
       }
@@ -450,6 +507,8 @@ resource "kubernetes_deployment_v1" "minecraft" {
               # must resolve when the server starts, or Bedrock stays off.
               GEYSER_BEDROCK_SIGNALING_ADVERTISE_ADDRESSES = var.public_hostname
 
+              PATCH_DEFINITIONS = "/patches"
+
               ENABLE_RCON = "TRUE"
               RCON_PORT   = tostring(var.rcon_port)
               }, var.ops_only ? {
@@ -536,6 +595,19 @@ resource "kubernetes_deployment_v1" "minecraft" {
           }
 
           volume_mount {
+            name       = "patches"
+            mount_path = "/patches"
+            read_only  = true
+          }
+
+          volume_mount {
+            name       = "keep-inventory"
+            mount_path = "/data/plugins/BetterKeepInventory/config.yml"
+            sub_path   = "config.yml"
+            read_only  = true
+          }
+
+          volume_mount {
             name       = "faster-minecarts"
             mount_path = "/data/plugins/FasterMinecarts/config.yml"
             sub_path   = "config.yml"
@@ -596,6 +668,22 @@ resource "kubernetes_deployment_v1" "minecraft" {
 
           persistent_volume_claim {
             claim_name = kubernetes_persistent_volume_claim_v1.data.metadata[0].name
+          }
+        }
+
+        volume {
+          name = "patches"
+
+          config_map {
+            name = kubernetes_config_map_v1.patches.metadata[0].name
+          }
+        }
+
+        volume {
+          name = "keep-inventory"
+
+          config_map {
+            name = kubernetes_config_map_v1.keep_inventory.metadata[0].name
           }
         }
 
