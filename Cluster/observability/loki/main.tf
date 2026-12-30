@@ -65,16 +65,18 @@ resource "helm_release" "loki" {
         enabled = false
       }
 
-      # Probe timeouts: 5s instead of the chart's 1s for Loki and its rules
-      # sidecar. Periods and thresholds stay as the chart sets them.
+      # The rules sidecar is off. It watched ConfigMaps and Secrets in every
+      # namespace for Loki rules, and nothing in the cluster carries its
+      # label (loki_rule). Alert rules live in Grafana. With the sidecar off
+      # and namespaced RBAC the chart creates no Role or ClusterRole at all.
       sidecar = {
-        readinessProbe = {
-          timeoutSeconds = 5
+        rules = {
+          enabled = false
         }
+      }
 
-        livenessProbe = {
-          timeoutSeconds = 5
-        }
+      rbac = {
+        namespaced = true
       }
 
       loki = {

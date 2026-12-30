@@ -16,6 +16,41 @@ resource "helm_release" "kube_state_metrics" {
       # Prometheus will discover this component through its ServiceMonitor.
       prometheusScrape = false
 
+      # The chart's default list without "secrets". The chart builds the
+      # ClusterRole from this list, so the ServiceAccount can no longer list
+      # or watch Secrets in any namespace. No alert, rule or dashboard uses
+      # the kube_secret_* metrics. When upgrading the chart, compare this list
+      # with the new default of the collectors value.
+      collectors = [
+        "certificatesigningrequests",
+        "configmaps",
+        "cronjobs",
+        "daemonsets",
+        "deployments",
+        "endpointslices",
+        "horizontalpodautoscalers",
+        "ingresses",
+        "jobs",
+        "leases",
+        "limitranges",
+        "mutatingwebhookconfigurations",
+        "namespaces",
+        "networkpolicies",
+        "nodes",
+        "persistentvolumeclaims",
+        "persistentvolumes",
+        "poddisruptionbudgets",
+        "pods",
+        "replicasets",
+        "replicationcontrollers",
+        "resourcequotas",
+        "services",
+        "statefulsets",
+        "storageclasses",
+        "validatingwebhookconfigurations",
+        "volumeattachments",
+      ]
+
       service = {
         type = "ClusterIP"
         port = 8080

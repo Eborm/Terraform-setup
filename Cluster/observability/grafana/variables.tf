@@ -14,6 +14,17 @@ variable "chart_version" {
   default     = "13.2.8"
 }
 
+variable "image_tag" {
+  description = "Grafana image tag. Chart 13.2.8 ships 13.2.3 and no chart carries 13.2.9 yet, so the tag is set here. Keep the -distroless suffix, the chart image has no shell."
+  type        = string
+  default     = "13.2.9-distroless"
+
+  validation {
+    condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+-distroless$", var.image_tag))
+    error_message = "image_tag must look like 13.2.9-distroless."
+  }
+}
+
 variable "admin_password" {
   description = "Grafana admin password"
   type        = string

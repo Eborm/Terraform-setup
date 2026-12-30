@@ -630,11 +630,18 @@ resource "kubernetes_network_policy_v1" "monitoring_alertmanager" {
 
     policy_types = ["Ingress"]
 
-    # Prometheus sends alerts to and scrapes Alertmanager.
+    # Prometheus sends alerts to and scrapes Alertmanager. Grafana sends the
+    # alerts of its own rules (contact point "Loki Alertmanager").
     ingress {
       from {
         pod_selector {
           match_labels = local.monitoring_pods.prometheus
+        }
+      }
+
+      from {
+        pod_selector {
+          match_labels = local.monitoring_pods.grafana
         }
       }
 

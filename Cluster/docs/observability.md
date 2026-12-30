@@ -181,6 +181,13 @@ Service type: ClusterIP.
 
 Service port: 8080.
 
+The `secrets` collector is off (the `collectors` list in
+`observability/kube-state-metrics/main.tf`). The chart builds its
+ClusterRole from that list, so the ServiceAccount cannot list or watch
+Secrets in any namespace, and there are no `kube_secret_*` metrics. No alert
+rule or dashboard used them. When the chart is upgraded, compare the list with
+the chart's new default `collectors` value.
+
 ## Prometheus alert rules
 
 The local `prometheus-rules` chart creates one PrometheusRule:
@@ -309,6 +316,13 @@ It had two containers and was Ready 2/2 during verification.
 
 The observed Alertmanager application version was 0.34.0.
 
+### Network access
+
+The NetworkPolicy `alertmanager-ingress` admits Prometheus and Grafana on
+port 9093, and the Alertmanager pods among themselves. Grafana needs it because
+the alerts of its own rules (contact point `Loki Alertmanager`) are sent to
+`alertmanager-main:9093`. Nothing else in the cluster can connect.
+
 ### Configuration
 
 The Kubernetes Secret is named:
@@ -393,6 +407,28 @@ Chart repository: Grafana Community
 Configured chart version: `13.2.8`.
 
 Grafana runs one replica and uses the Recreate deployment strategy.
+
+Image tag: `13.2.9-distroless`, set with the `image_tag` variable. Chart
+13.2.8 ships Grafana 13.2.3 and no chart carries 13.2.9, so the tag is set
+explicitly. Keep the `-distroless` suffix.
+
+### Kubernetes API access
+
+The dashboards sidecar reads ConfigMaps with the label `grafana_dashboard` in
+the `monitoring` namespace. Its ServiceAccount has only that: the Role
+`grafana-sidecar` (ConfigMaps: get, list, watch) bound in `monitoring`. There is
+no ClusterRole and no access to Secrets. The chart is told to use this Role
+(`rbac.namespaced` and `rbac.useExistingRole`), because the chart's own Role
+also grants Secrets. A dashboard ConfigMap in another namespace is not picked up.
+
+### Metrics endpoint
+
+Grafana exposes Prometheus metrics at `/metrics` on the UI port. They stay
+reachable inside the cluster, but not on the public host: the IngressRoute
+`monitoring/grafana-metrics-block` sends `/metrics` to the middleware
+`grafana-block-metrics`, which answers 404 and never reaches Grafana. Check it
+with `curl -s -o /dev/null -w '%{http_code}\n' https://<grafana host>/metrics`
+(expected 404).
 
 ### Authentication
 

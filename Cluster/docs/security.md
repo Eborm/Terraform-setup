@@ -343,6 +343,12 @@ apply because they are global on the entrypoint.
 The Immich paths are from Immich v3.4.3 and the Downtify paths from
 Downtify 3.15.0. Check them when upgrading either app.
 
+`monitoring/grafana-metrics-block` is the opposite kind of route. It matches
+`/metrics` on the Grafana host (priority 1000) and sends it to the middleware
+`grafana-block-metrics`, which answers 404 and never reaches Grafana. Grafana's
+Prometheus metrics stay available inside the cluster only. Traefik matches paths
+after decoding unreserved characters, so `/%6Detrics` is blocked as well.
+
 ### Standalone Coraza module
 
 A separate module exists at `security/coraza`.
@@ -543,6 +549,24 @@ Tell the players that admins can read them.
 
 Paper stops fixing a Minecraft version soon after newer ones are out (26.2:
 2026-11-03). Upgrade before that happens to 26.3.
+
+## Kubernetes API access of the monitoring pods
+
+Pods that face the internet or hold much data get the least API access that
+works. Check each one with:
+
+```bash
+kubectl auth can-i list secrets -A --as=system:serviceaccount:<namespace>:<name>
+```
+
+| ServiceAccount | Secrets | What it can read instead |
+|---|---|---|
+| `monitoring:grafana` | none | ConfigMaps in `monitoring` (Role `grafana-sidecar`, for the dashboards sidecar) |
+| `monitoring:loki` | none | nothing (the rules sidecar is off, no object in the cluster has the label `loki_rule`) |
+| `kube-state-metrics:kube-state-metrics` | none | metadata of the other resource kinds (the `secrets` collector is off) |
+
+Loki's rules sidecar would need to read ConfigMaps and Secrets again if Loki
+alert rules are ever stored in ConfigMaps. Alert rules live in Grafana today.
 
 ## Kubernetes Secrets
 

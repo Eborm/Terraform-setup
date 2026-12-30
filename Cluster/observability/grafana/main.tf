@@ -17,6 +17,22 @@ resource "kubernetes_secret_v1" "grafana_admin" {
   )
 }
 
+# The dashboards sidecar only needs to read ConfigMaps in this namespace. The
+# chart's own Role (and ClusterRole) also grant Secrets, so the chart is told to
+# use this Role instead (rbac.useExistingRole) and creates only the binding.
+resource "kubernetes_role_v1" "grafana_sidecar" {
+  metadata {
+    name      = "grafana-sidecar"
+    namespace = var.namespace
+  }
+
+  rule {
+    api_groups = [""]
+    resources  = ["configmaps"]
+    verbs      = ["get", "list", "watch"]
+  }
+}
+
 resource "helm_release" "grafana" {
   name       = "grafana"
   repository = "https://grafana-community.github.io/helm-charts"
@@ -36,6 +52,16 @@ resource "helm_release" "grafana" {
         existingSecret = kubernetes_secret_v1.grafana_admin.metadata[0].name
         userKey        = "admin-user"
         passwordKey    = "admin-password"
+      }
+
+      image = {
+        tag = var.image_tag
+      }
+
+      # Namespaced access, no ClusterRole and no Secrets (see the Role above).
+      rbac = {
+        namespaced      = true
+        useExistingRole = kubernetes_role_v1.grafana_sidecar.metadata[0].name
       }
 
       sidecar = {
@@ -255,4 +281,77 @@ resource "kubernetes_manifest" "grafana_live_route" {
   depends_on = [
     helm_release.grafana
   ]
+}
+
+# Grafana serves its Prometheus metrics at /metrics on the UI port (version,
+# user count, alert state). They stay reachable inside the cluster, but the
+# public route answers 404: this allow list only accepts an address that no
+# client has (a documentation range), and rejects everyone else with 404, so
+# the Grafana service is never reached. Traefik matches paths after decoding
+# unreserved characters, so /%6Detrics is caught too. Traefik v3.7.18 or later
+# also resolves dot-segments with path parameters before routing.
+resource "kubernetes_manifest" "grafana_metrics_block" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "Middleware"
+
+    metadata = {
+      name      = "grafana-block-metrics"
+      namespace = var.namespace
+    }
+
+    spec = {
+      ipAllowList = {
+        sourceRange      = ["192.0.2.1/32"]
+        rejectStatusCode = 404
+      }
+    }
+  }
+
+  depends_on = [
+    helm_release.grafana
+  ]
+}
+
+resource "kubernetes_manifest" "grafana_metrics_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+
+    metadata = {
+      name      = "grafana-metrics-block"
+      namespace = var.namespace
+    }
+
+    spec = {
+      entryPoints = ["websecure"]
+
+      routes = [
+        {
+          kind  = "Rule"
+          match = "Host(`${var.hostname}`) && PathPrefix(`/metrics`)"
+
+          # Above the Ingress router, whose priority is the length of its rule.
+          priority = 1000
+
+          middlewares = [
+            {
+              name = kubernetes_manifest.grafana_metrics_block.manifest.metadata.name
+            },
+          ]
+
+          services = [
+            {
+              # Never reached: the middleware rejects the request first.
+              name = "grafana"
+              port = 80
+            },
+          ]
+        },
+      ]
+
+      # Same default certificate as the Ingress.
+      tls = {}
+    }
+  }
 }
