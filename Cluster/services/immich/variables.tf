@@ -27,11 +27,11 @@ variable "db_password" {
 variable "immich_version" {
   description = "Immich server and machine-learning image version. Pin an exact release, never a moving tag like \"release\"."
   type        = string
-  default     = "v3.4.2"
+  default     = "v3.4.3"
 
   validation {
     condition     = can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$", var.immich_version))
-    error_message = "immich_version must be an exact release such as v3.4.2."
+    error_message = "immich_version must be an exact release such as v3.4.3."
   }
 }
 

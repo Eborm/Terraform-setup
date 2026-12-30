@@ -796,7 +796,7 @@ resource "kubernetes_service_v1" "immich_machine_learning" {
 # page loads many at once, which the in-flight cap answered with 429s; Immich
 # still requires a login for them. cloudflare-only and crowdsec-bouncer still
 # apply: they are global on the websecure entrypoint. Paths are from
-# Immich v3.4.2; check them when upgrading Immich.
+# Immich v3.4.3 (v3.4.2 had the same ones); check them when upgrading Immich.
 resource "kubernetes_manifest" "immich_media_route" {
   manifest = {
     apiVersion = "traefik.io/v1alpha1"
@@ -853,8 +853,8 @@ resource "kubernetes_manifest" "immich_media_route" {
 # - service worker, manifest, icons and loading skeletons
 # Only GET. The page itself and all of /api stay on the Ingress with Coraza.
 # cloudflare-only and crowdsec-bouncer still apply: they are global on the
-# websecure entrypoint. Paths are from Immich v3.4.2; check them when
-# upgrading Immich.
+# websecure entrypoint. Paths are from Immich v3.4.3 (v3.4.2 had the same
+# ones); check them when upgrading Immich.
 resource "kubernetes_manifest" "immich_static_route" {
   manifest = {
     apiVersion = "traefik.io/v1alpha1"

@@ -340,7 +340,7 @@ apply because they are global on the entrypoint.
 | `ntfy/ntfy-subscribe` | ntfy | `/<topics>/json`, `/sse`, `/raw`, `/ws` (subscribe streams; publishing keeps Coraza) |
 | `downtify/downtify-stream` | downtify | GET only: `/api/ws`, `/downloads/...`, `/media/...`, `/api/stream/file`, `/api/v1/tracks/{id}/stream`, `/api/music-video/file`, `/api/library/archive/{token}`, `/api/backups/{name}`, `/api/aurral/jobs/{id}/files/{index}`, covers (`/cover`, `/playlist-cover`, `/api/v1/tracks/{id}/cover`, `/api/monitor/playlists/{id}/cover`), `/assets/...` |
 
-The Immich paths are from Immich v3.4.2 and the Downtify paths from
+The Immich paths are from Immich v3.4.3 and the Downtify paths from
 Downtify 3.15.0. Check them when upgrading either app.
 
 ### Standalone Coraza module
