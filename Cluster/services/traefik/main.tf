@@ -37,8 +37,8 @@ locals {
   traefik_plugins = {
     bouncer = {
       module  = "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
-      version = "v1.4.5"
-      sha256  = "bc1fafcc130ab92baa79b8137a8ffd282860fedc6f0e61052b16fd2d3a079e5e"
+      version = "v1.8.5"
+      sha256  = "f32b440516c63a2e8eec008a400509f1c4951d3ac95594de4a9acde7ef25aa39"
     }
     coraza = {
       module  = "github.com/jcchavezs/coraza-http-wasm-traefik"
@@ -47,10 +47,15 @@ locals {
     }
   }
 
+  # Traefik version. Chart 41.6.0 ships v3.7.13, and no chart carries
+  # v3.7.23, so the image tag is set in the chart values below. The newer
+  # chart lines (42.x, 43.x) change the chart itself and 43.x moves to 3.8.
+  traefik_version = "v3.7.23"
+
   # The init container uses the Traefik image (it has wget, unzip and
-  # sha256sum), so no extra image is pulled. Keep it equal to the chart's
-  # appVersion so the image is already on the node.
-  traefik_image = "docker.io/traefik:v3.7.13"
+  # sha256sum), so no extra image is pulled. It is the same image as the main
+  # container, so it is already on the node.
+  traefik_image = "docker.io/traefik:${local.traefik_version}"
 }
 
 resource "kubernetes_namespace_v1" "traefik" {
@@ -97,6 +102,10 @@ resource "helm_release" "traefik" {
 
   values = [
     yamlencode({
+      image = {
+        tag = local.traefik_version
+      }
+
       deployment = {
         replicas = 2
 

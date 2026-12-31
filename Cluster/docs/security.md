@@ -210,7 +210,7 @@ plugins and every public route returned 404 for over three hours.
 
 | Plugin name | Module | Version |
 |---|---|---|
-| `bouncer` | `github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin` | v1.4.5 |
+| `bouncer` | `github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin` | v1.8.5 |
 | `coraza` | `github.com/jcchavezs/coraza-http-wasm-traefik` | v0.3.0 |
 
 How it works:
@@ -238,9 +238,13 @@ curl -sL https://plugins.traefik.io/public/download/<module>/<version> | sha256s
 ```
 
 Change `version` and `sha256` together in `local.traefik_plugins`, plan
-and apply. This restarts Traefik once. When the Traefik chart is upgraded,
-set `local.traefik_image` to the chart's new appVersion, so the init
-container uses an image that is already on the node.
+and apply. This restarts Traefik once.
+
+The Traefik version is `local.traefik_version` (v3.7.23). It sets the image tag
+of both the main container and the `fetch-plugins` init container, so the init
+container always uses an image that is already on the node. The chart (41.6.0)
+ships v3.7.13 and no chart carries v3.7.23, which is why the tag is set here.
+When the chart is upgraded, compare its appVersion with `local.traefik_version`.
 
 ## Coraza WAF
 
